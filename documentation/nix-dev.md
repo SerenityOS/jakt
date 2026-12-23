@@ -8,7 +8,16 @@ In order to use this shell, make use of [direnv](https://wiki.nixos.org/wiki/Dir
 nix develop
 ```
 
-The development shell provides build tools without building anything, so following [./cmake-bootstrap](./cmake-bootstrap.md) and running Jakttest from the project root is still the intended way of setting up the development environment. It is discouraged to include the default package of the flake as a build input to the shell; there's a [section on this document](#default-package-as-input-to-devshell) that outlines why.
+The development shell provides build tools without building anything, so following [./cmake-bootstrap](./cmake-bootstrap.md) and running Jakttest from the project root is still the intended way of setting up the development environment. The shell exports `CMAKE_CXX_COMPILER`:
+
+```bash
+cmake -B build -G Ninja -DCMAKE_CXX_COMPILER="$CMAKE_CXX_COMPILER"
+cmake --build build
+./build/bin/jakt -h
+```
+
+
+It is discouraged to include the default package of the flake as a build input to the shell; there's a [section on this document](#default-package-as-input-to-devshell) that outlines why.
 
 ## Distribution build
 

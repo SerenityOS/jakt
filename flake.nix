@@ -37,12 +37,14 @@
     packages.jakt = jakt;
     packages.default = jakt;
 
-    devShells.default = pkgs.mkShell {
+    devShells.default = (pkgs.mkShell.override { stdenv = llvm.stdenv; }) {
       packages = let
         inherit (jakt.unwrapped) buildInputs nativeBuildInputs;
       in buildInputs ++ nativeBuildInputs
         # add python3 so that Jakttest can run
          ++ [ pkgs.python3 ];
+
+      CMAKE_CXX_COMPILER="${llvm.clang}/bin/clang++";
     };
   });
 }
