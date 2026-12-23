@@ -1,39 +1,33 @@
 {
-  stdenv,
-  fetchFromGitHub,
-
-  clang_16,
+  llvm,
+  serenity,
   cmake,
   ninja,
   pkg-config,
   python3,
 }:
 
-let
-  serenity = fetchFromGitHub {
-    owner = "serenityos";
-    repo = "serenity";
-    rev = "05e78dabdbceea46bae7dca52b63dc0a115e7b52"; # latest at the time
-    hash = "sha256-ymXQ68Uib1xP4eGPuxm3vRgAIhrVK4rmHdGLfuvsOJU=";
-  };
-in stdenv.mkDerivation {
+llvm.stdenv.mkDerivation {
   name = "jakt-unwrapped";
   src = ./.;
 
   nativeBuildInputs = [
-    pkg-config
     cmake
     ninja
+    llvm.clang
  ];
 
   buildInputs = [
-    clang_16
-    python3
+    # cpp import processors
+    llvm.libclang
+    llvm.llvm.dev
   ];
 
   cmakeFlags = [
-    "-DCMAKE_CXX_COMPILER=${clang_16}/bin/clang++"
+    "-DCMAKE_CXX_COMPILER=${llvm.clang}/bin/clang++"
     "-DSERENITY_SOURCE_DIR=${serenity}"
     "-DCMAKE_INSTALL_BINDIR=bin"
+    "-DJAKT_BUILD_TESTING=OFF"
+    "-DCPP_AUTO_IMPORT_PROCESSOR=clang"
   ];
 }
