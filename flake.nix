@@ -44,7 +44,15 @@
         # add python3 so that Jakttest can run
          ++ [ pkgs.python3 ];
 
-      CMAKE_CXX_COMPILER="${llvm.clang}/bin/clang++";
+      # export the Nix-wrapped versions so that CMake uses Clang's C++ libraries for compilation.
+      # Otherwise it tries to mix it with GCC and doesn't link its test programs.
+      # Use a shellHook to override Nix's shell hook, which sets CC=clang with no explicit path.
+      shellHook = ''
+        export CC="${llvm.stdenv.cc}/bin/clang"
+        export CXX="${llvm.stdenv.cc}/bin/clang++"
+      '';
+
+
     };
   });
 }
