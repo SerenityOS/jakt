@@ -1,0 +1,15 @@
+/// Expect:
+/// - output: "4\n"
+
+fn may_fail() throws -> i32 => 3
+
+fn answer() -> i32 {
+    return 1 + match 1 {
+        1 => must may_fail()
+        else => 41
+    }
+}
+
+fn main() {
+    println("{}", answer())
+}

@@ -229,7 +229,7 @@ struct CodeGenerator {
     used_modules: {ModuleId} = {}
     yield_method: YieldMethod? = None
     // Whether the latest output needs to use ErrorOr as return value.
-    restricted(codegen_value_match, current_error_handler, codegen_statement) yields_erroror: bool = false
+    restricted(codegen_value_match, current_error_handler, codegen_statement, codegen_must) yields_erroror: bool = false
     // Map from value type's TypeId to list of unique Const TypeIds of that type; mapping per-type tag enums for non-trivial comptime parameters
     comptime_tag_enums: [TypeId: [TypeId]] = [:]
     comptime_param_tag_names: [TypeId: String] = [:]
@@ -3699,23 +3699,26 @@ struct CodeGenerator {
                     output.append("; })")
                 }
             }
-            Must(expr, type_id) => {
-                let last_control_flow = .control_flow_state
-                .control_flow_state.directly_inside_match = false
-                .control_flow_state.indirectly_inside_match = false
-                .control_flow_state.passes_through_try = true
-                defer {
-                    .control_flow_state = last_control_flow
-                }
-
-                output.append("MUST((")
-                .codegen_expression(expr, &mut output, forward_error_with_try: false)
-                output.append("))")
-            }
+            Must(expr, type_id) => .codegen_must(expr, output)
             Garbage(span) => {
                 todo(format("codegen_expression of bad AST node in {} at {}..{}", this.compiler.get_file_path(span.file_id), span.start, span.end))
             }
         }
+    }
+
+    fn codegen_must(mut this, expr: CheckedExpression, output: &mut StringBuilder) throws {
+        let last_control_flow = .control_flow_state
+        .control_flow_state.directly_inside_match = false
+        .control_flow_state.indirectly_inside_match = false
+        .control_flow_state.passes_through_try = true
+        defer {
+            .control_flow_state = last_control_flow
+        }
+
+        output.append("MUST((")
+        .codegen_expression(expr, &mut output, forward_error_with_try: false)
+        output.append("))")
+        .yields_erroror = false
     }
 
     fn expr_codegens_to_this_pointer(this, anon expr: CheckedExpression) -> bool {
