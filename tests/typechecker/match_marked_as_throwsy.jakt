@@ -1,0 +1,12 @@
+/// Expect:
+/// - output: "PASS\n"
+
+fn may_throw() throws {}
+
+fn main() {
+    must match 1 {
+        1 => may_throw()
+        else => {}
+    }
+    println("PASS")
+}

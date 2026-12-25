@@ -3395,8 +3395,8 @@ struct CodeGenerator {
                 }
                 output.append(var.name_for_codegen().as_name_for_use())
             }
-            Match(expr, match_cases, type_id, all_variants_constant) => {
-                .codegen_match(expr, match_cases, type_id, all_variants_constant, forward_error_with_try, &mut output)
+            Match(expr, can_throw, match_cases, type_id, all_variants_constant) => {
+                .codegen_match(match_may_throw: can_throw, expr,  match_cases, type_id, all_variants_constant, forward_error_with_try, &mut output)
             }
             EnumVariantArg(expr, arg, enum_variant) => {
                 let variant_name = enum_variant.name()
@@ -3743,6 +3743,7 @@ struct CodeGenerator {
 
     fn codegen_match(
         mut this
+        match_may_throw: bool
         expr: CheckedExpression
         match_cases: [CheckedMatchCase]
         type_id: TypeId
@@ -3751,12 +3752,16 @@ struct CodeGenerator {
         output: &mut StringBuilder
     ) throws {
 
-        if not has_cpp_value(type_id) {
+        // when `forward_error_with_try = false` and `match_may_throw = true` that means that the `ErrorOr<T>` value
+        // will be used by the caller so an IIFE must be used, even if `T = void`.
+        let cpp_result_is_used = has_cpp_value(type_id) or (not forward_error_with_try and match_may_throw)
+
+        if not cpp_result_is_used {
             return .codegen_void_match(expr, match_cases, type_id, output)
         }
 
         if not has_control_flow(match_cases) {
-            return .codegen_value_match(expr, match_cases, type_id, forward_error_with_try, output)
+            return .codegen_value_match(match_may_throw, expr, match_cases, type_id, forward_error_with_try, output)
         }
 
         mut builder = StringBuilder::create()
@@ -3789,6 +3794,7 @@ struct CodeGenerator {
 
     fn codegen_value_match(
         mut this
+        match_may_throw: bool
         expr: CheckedExpression
         match_cases: [CheckedMatchCase]
         type_id: TypeId
@@ -3796,7 +3802,7 @@ struct CodeGenerator {
         output: &mut StringBuilder
     ) throws {
         let old_yields_erroror = .yields_erroror
-        .yields_erroror = false
+        .yields_erroror = match_may_throw
 
 
         mut inner = StringBuilder::create()
@@ -3818,12 +3824,22 @@ struct CodeGenerator {
         .yields_erroror |= old_yields_erroror
 
 
+
+
         // The newlines in between help clang-format disambiguate and prevent
         // it from bailing out and leaving things unformatted.
+
         if not handler.is_empty() {
             output.appendff("{}(([&]() -> ErrorOr<{}> {{ {} \n}}()))", handler, .codegen_type(type_id), inner.to_string())
         } else {
-            output.appendff("[&]() -> {} {{ {} \n}}()", .codegen_type(type_id), inner.to_string())
+            let typeid_str = .codegen_type(type_id)
+            output.appendff("[&]() -> ")
+            if match_may_throw {
+                output.appendff("ErrorOr<{}>", typeid_str)
+            } else {
+                output.append(typeid_str)
+            }
+            output.appendff("{{ {} \n}}()", inner.to_string())
         }
     }
 
@@ -4762,7 +4778,7 @@ struct CodeGenerator {
         let expression_type = .program.get_type(expr.type())
         let name = call.name_for_codegen()
 
-		let use_cpp_index_operator = name.as_name_for_use() == "operator[]" and call.args.size() == 1 
+		let use_cpp_index_operator = name.as_name_for_use() == "operator[]" and call.args.size() == 1
 
         guard not use_cpp_index_operator else {
             .codegen_expression(expr, &mut output, syntactically_self_contained: true)
