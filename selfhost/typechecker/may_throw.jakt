@@ -1,0 +1,84 @@
+import types
+// may_throw implementations for those objects with one-time or propagation-only use, such as CheckedMatchPattern or CheckedMatchCase.
+
+fn may_throw(anon expr: CheckedExpression) -> bool => match expr {
+    Boolean
+    | NumericConstant
+    | ByteConstant
+    | CharacterConstant
+    | CCharacterConstant
+    | NamespacedVar
+    | Var
+    | OptionalNone
+    | Function
+    | DependentFunction
+    | Must
+    | Reflect
+    | Range
+    | Garbage => false
+    QuotedString(val) => val.may_throw
+    Match(can_throw) => can_throw
+    MethodCall(call) | Call(call) => call.callee_throws
+    UnaryOp(expr)
+     | IndexedTuple(expr)
+     | IndexedStruct(expr)
+     | IndexedCommonEnumMember(expr)
+     | ComptimeIndex(expr)
+     | EnumVariantArg(expr)
+     | OptionalSome(expr)
+     | ForcedUnwrap(expr) => may_throw(expr)
+    BinaryOp(lhs, rhs, op) => may_throw(lhs) or may_throw(rhs) or may_throw(op.trait_implementation)
+    JaktArray(vals) | JaktTuple(vals) | JaktSet(vals) | JaktDictionary(vals) => may_throw(vals)
+    Block(block) | TryBlock(catch_block: block) => may_throw(block)
+    Try(catch_block) => may_throw(catch_block)
+    IndexedExpression(expr, index, trait_implementation)
+        | IndexedDictionary(expr, index, trait_implementation) => may_throw(expr) or may_throw(index) or may_throw(trait_implementation)
+}
+fn may_throw(anon case_: CheckedMatchCase) -> bool => may_throw(case_.body) or may_throw(case_.patterns)
+fn may_throw(anon body: CheckedMatchBody) -> bool => match body {
+    Expression(inner) | Block(inner) => may_throw(inner)
+}
+fn may_throw(anon pat: CheckedMatchPattern) -> bool => match pat { Expression(expression) => may_throw(expression), else => false } or may_throw(pat.defaults)
+fn may_throw(anon stmt: CheckedStatement) -> bool => match stmt {
+    // NOTE: we cannot really mark `inlinecpp` so we'll assume that it doesn't throw. If code wants to use
+    // throwing inlinecpp within match IIFEs then it'll have to deal with it, or we'll need an annotation for it.
+    Break | Continue | Garbage | InlineCpp => false
+    Throw => true
+    Expression(expr: single)
+        | VarDecl(init: single)
+        | Block(block: single)
+        | Loop(block: single) => may_throw(single)
+    Defer(statement) => may_throw(statement)
+    DestructuringDeclaration(var_decl) => may_throw(var_decl)
+    If(condition, then_block, else_statement) => may_throw(condition) or may_throw(then_block) or may_throw(else_statement)
+    While(condition, block) => may_throw(condition) or may_throw(block)
+    Return(val) | Yield(expr: val) => may_throw(val)
+}
+
+fn may_throw(anon block: CheckedBlock) -> bool => may_throw(block.statements)
+fn may_throw(anon implementation: OperatorTraitImplementation) -> bool => implementation.call_expression.callee_throws
+
+// helpers that aggregate data structures.
+fn may_throw(anon arg: (String, CheckedExpression)) -> bool => may_throw(arg.1)
+fn may_throw(anon pair: (CheckedExpression, CheckedExpression)) -> bool => may_throw(pair.0) or may_throw(pair.1)
+// FIXME: `opt is Some(v) and something(v)` just yields `opt is Some` after codegen.
+fn may_throw<T>(anon opt: T?) -> bool => match opt {
+    Some(v) => may_throw(v)
+    None => false
+}
+fn may_throw<T>(anon values: [T]) -> bool {
+    for v in values {
+        if may_throw(v) {
+            return true
+        }
+    }
+    return false
+}
+fn may_throw<K,V>(anon values: [K:V]) -> bool {
+    for (key_, value) in values {
+        if may_throw(value) {
+            return true
+        }
+    }
+    return false
+}

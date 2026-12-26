@@ -28,6 +28,7 @@ import types {
     Type, TypeId, Value, VarId, builtin, comptime_format_impl, never_type_id, unknown_type_id, void_type_id
 }
 import types
+import typechecker::may_throw { may_throw }
 import utility { FileId, Span, add_arrays, escape_for_quotes, join, panic, todo, map, write_to_file }
 import jakt::path { Path, get_path_separator }
 import compiler { Compiler, standard_module_name }
@@ -6878,6 +6879,7 @@ struct Typechecker {
             return CheckedStatement::Yield(
                 expr: CheckedExpression::Match(
                     expr: checked_condition,
+                    can_throw: may_throw(checked_condition) or may_throw(checked_block) or may_throw(checked_else_block)
                     match_cases: [
                         CheckedMatchCase(
                             patterns: [CheckedMatchPattern::Expression(
@@ -10494,7 +10496,7 @@ struct Typechecker {
                                 guard maybe_variant_index is Some(variant_index) else {
                                     .error(format("Enum '{}' does not contain a variant named '{}'", enum_.name, variant_names_[1].0), case_.marker_span)
 
-                                    return CheckedExpression::Match(expr: checked_expr, match_cases: [], span, type_id: unknown_type_id(), all_variants_constant: false)
+                                    return CheckedExpression::Match(expr: checked_expr, can_throw: may_throw(checked_expr), match_cases: [], span, type_id: unknown_type_id(), all_variants_constant: false)
                                 }
 
                                 let variant = enum_.variants[variant_index]
@@ -11167,7 +11169,7 @@ struct Typechecker {
             }
         }
 
-        return CheckedExpression::Match(expr: checked_expr, match_cases: match_builder.all_cases, span, type_id: match_builder.final_result_type ?? void_type_id(), all_variants_constant: true)
+        return CheckedExpression::Match(expr: checked_expr, can_throw: may_throw(checked_expr) or may_throw(match_builder.all_cases), match_cases: match_builder.all_cases, span, type_id: match_builder.final_result_type ?? void_type_id(), all_variants_constant: true)
     }
 
     restricted(MatchBuilder::register_pattern) fn typecheck_match_body(

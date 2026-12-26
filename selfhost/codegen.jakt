@@ -229,7 +229,7 @@ struct CodeGenerator {
     used_modules: {ModuleId} = {}
     yield_method: YieldMethod? = None
     // Whether the latest output needs to use ErrorOr as return value.
-    restricted(codegen_value_match, current_error_handler, codegen_statement) yields_erroror: bool = false
+    restricted(codegen_value_match, current_error_handler, codegen_statement, codegen_must) yields_erroror: bool = false
     // Map from value type's TypeId to list of unique Const TypeIds of that type; mapping per-type tag enums for non-trivial comptime parameters
     comptime_tag_enums: [TypeId: [TypeId]] = [:]
     comptime_param_tag_names: [TypeId: String] = [:]
@@ -3395,8 +3395,8 @@ struct CodeGenerator {
                 }
                 output.append(var.name_for_codegen().as_name_for_use())
             }
-            Match(expr, match_cases, type_id, all_variants_constant) => {
-                .codegen_match(expr, match_cases, type_id, all_variants_constant, forward_error_with_try, &mut output)
+            Match(expr, can_throw, match_cases, type_id, all_variants_constant) => {
+                .codegen_match(match_may_throw: can_throw, expr,  match_cases, type_id, all_variants_constant, forward_error_with_try, &mut output)
             }
             EnumVariantArg(expr, arg, enum_variant) => {
                 let variant_name = enum_variant.name()
@@ -3699,23 +3699,26 @@ struct CodeGenerator {
                     output.append("; })")
                 }
             }
-            Must(expr, type_id) => {
-                let last_control_flow = .control_flow_state
-                .control_flow_state.directly_inside_match = false
-                .control_flow_state.indirectly_inside_match = false
-                .control_flow_state.passes_through_try = true
-                defer {
-                    .control_flow_state = last_control_flow
-                }
-
-                output.append("MUST((")
-                .codegen_expression(expr, &mut output, forward_error_with_try: false)
-                output.append("))")
-            }
+            Must(expr, type_id) => .codegen_must(expr, output)
             Garbage(span) => {
                 todo(format("codegen_expression of bad AST node in {} at {}..{}", this.compiler.get_file_path(span.file_id), span.start, span.end))
             }
         }
+    }
+
+    fn codegen_must(mut this, expr: CheckedExpression, output: &mut StringBuilder) throws {
+        let last_control_flow = .control_flow_state
+        .control_flow_state.directly_inside_match = false
+        .control_flow_state.indirectly_inside_match = false
+        .control_flow_state.passes_through_try = true
+        defer {
+            .control_flow_state = last_control_flow
+        }
+
+        output.append("MUST((")
+        .codegen_expression(expr, &mut output, forward_error_with_try: false)
+        output.append("))")
+        .yields_erroror = false
     }
 
     fn expr_codegens_to_this_pointer(this, anon expr: CheckedExpression) -> bool {
@@ -3743,6 +3746,7 @@ struct CodeGenerator {
 
     fn codegen_match(
         mut this
+        match_may_throw: bool
         expr: CheckedExpression
         match_cases: [CheckedMatchCase]
         type_id: TypeId
@@ -3751,12 +3755,16 @@ struct CodeGenerator {
         output: &mut StringBuilder
     ) throws {
 
-        if not has_cpp_value(type_id) {
+        // when `forward_error_with_try = false` and `match_may_throw = true` that means that the `ErrorOr<T>` value
+        // will be used by the caller so an IIFE must be used, even if `T = void`.
+        let cpp_result_is_used = has_cpp_value(type_id) or (not forward_error_with_try and match_may_throw)
+
+        if not cpp_result_is_used {
             return .codegen_void_match(expr, match_cases, type_id, output)
         }
 
         if not has_control_flow(match_cases) {
-            return .codegen_value_match(expr, match_cases, type_id, forward_error_with_try, output)
+            return .codegen_value_match(match_may_throw, expr, match_cases, type_id, forward_error_with_try, output)
         }
 
         mut builder = StringBuilder::create()
@@ -3789,6 +3797,7 @@ struct CodeGenerator {
 
     fn codegen_value_match(
         mut this
+        match_may_throw: bool
         expr: CheckedExpression
         match_cases: [CheckedMatchCase]
         type_id: TypeId
@@ -3796,7 +3805,7 @@ struct CodeGenerator {
         output: &mut StringBuilder
     ) throws {
         let old_yields_erroror = .yields_erroror
-        .yields_erroror = false
+        .yields_erroror = match_may_throw
 
 
         mut inner = StringBuilder::create()
@@ -3818,12 +3827,22 @@ struct CodeGenerator {
         .yields_erroror |= old_yields_erroror
 
 
+
+
         // The newlines in between help clang-format disambiguate and prevent
         // it from bailing out and leaving things unformatted.
+
         if not handler.is_empty() {
             output.appendff("{}(([&]() -> ErrorOr<{}> {{ {} \n}}()))", handler, .codegen_type(type_id), inner.to_string())
         } else {
-            output.appendff("[&]() -> {} {{ {} \n}}()", .codegen_type(type_id), inner.to_string())
+            let typeid_str = .codegen_type(type_id)
+            output.appendff("[&]() -> ")
+            if match_may_throw {
+                output.appendff("ErrorOr<{}>", typeid_str)
+            } else {
+                output.append(typeid_str)
+            }
+            output.appendff("{{ {} \n}}()", inner.to_string())
         }
     }
 
@@ -4762,7 +4781,7 @@ struct CodeGenerator {
         let expression_type = .program.get_type(expr.type())
         let name = call.name_for_codegen()
 
-		let use_cpp_index_operator = name.as_name_for_use() == "operator[]" and call.args.size() == 1 
+		let use_cpp_index_operator = name.as_name_for_use() == "operator[]" and call.args.size() == 1
 
         guard not use_cpp_index_operator else {
             .codegen_expression(expr, &mut output, syntactically_self_contained: true)
