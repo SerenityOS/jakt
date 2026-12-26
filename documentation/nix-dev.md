@@ -8,16 +8,33 @@ In order to use this shell, make use of [direnv](https://wiki.nixos.org/wiki/Dir
 nix develop
 ```
 
-The development shell provides build tools without building anything, so following [./cmake-bootstrap](./cmake-bootstrap.md) and running Jakttest from the project root is still the intended way of setting up the development environment. The shell exports `CMAKE_CXX_COMPILER`:
+The development shell provides build tools without building anything, so following [./cmake-bootstrap](./cmake-bootstrap.md) and running Jakttest from the project root is still the intended way of setting up the development environment. The shell exports `CXX` and `CC`:
 
 ```bash
-cmake -B build -G Ninja -DCMAKE_CXX_COMPILER="$CMAKE_CXX_COMPILER"
+cmake -B build -G Ninja
 cmake --build build
 ./build/bin/jakt -h
 ```
 
 
 It is discouraged to include the default package of the flake as a build input to the shell; there's a [section on this document](#default-package-as-input-to-devshell) that outlines why.
+
+## Running the compiler
+
+If C++ compilation is desired, the `CXX` variable should be passed from the Nix shell into the compiler. For example, testing a single golden file would look like this:
+
+```bash
+./build/bin/jakttest -C $CXX samples/apps/json.jakt
+```
+
+And generating formatted C++ code into a test folder, then running the C++ compiler would look like this:
+
+```bash
+./build/bin/jakt -p -C $CXX samples/apps/json.jakt -B test-folder
+```
+
+Why `CXX`?: The C++ Jakt generates will have to link to the runtime that the compiler uses, i.e `build/runtime` if `cmake -B build` was used. Since we used a custom, wrapped compiler from the Nix shell to build it, we'll have to make sure we use the same compiler so that it can find the proper C++ headers & runtime libraries.
+
 
 ## Distribution build
 
