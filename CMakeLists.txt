@@ -183,6 +183,7 @@ set(SELFHOST_SOURCES
   selfhost/utility.jakt
   selfhost/platform.jakt
   selfhost/cpp_import/common.jakt
+  selfhost/typechecker/may_throw.jakt
   ${JAKT_CPP_AUTO_IMPORT_EXTRA_SOURCES}
 )
 
