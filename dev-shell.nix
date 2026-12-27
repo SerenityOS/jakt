@@ -1,11 +1,19 @@
-{ pkgs, jakt, serenity, llvm }:
+{
+  pkgs,
+  jakt,
+  serenity,
+  llvm,
+}:
 
 pkgs.mkShell.override { stdenv = llvm.stdenv; } {
-  packages = let
-    inherit (jakt.unwrapped) buildInputs nativeBuildInputs;
-  in buildInputs ++ nativeBuildInputs
+  packages =
+    let
+      inherit (jakt.unwrapped) buildInputs nativeBuildInputs;
+    in
+    buildInputs
+    ++ nativeBuildInputs
     # add python3 so that Jakttest can run
-     ++ [ pkgs.python3 ];
+    ++ [ pkgs.python3 ];
 
   # export the serenity source dir we downloaded.
   SERENITY_SOURCE_DIR = "${serenity}";
@@ -17,6 +25,5 @@ pkgs.mkShell.override { stdenv = llvm.stdenv; } {
     export CC=${llvm.stdenv.cc}/bin/clang
     export CXX=${llvm.stdenv.cc}/bin/clang++
   '';
-
 
 }

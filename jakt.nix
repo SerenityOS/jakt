@@ -15,7 +15,7 @@ llvm.stdenv.mkDerivation {
     cmake
     ninja
     llvm.clang
- ];
+  ];
 
   buildInputs = [
     # cpp import processors
