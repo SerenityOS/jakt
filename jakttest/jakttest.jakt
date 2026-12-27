@@ -246,7 +246,7 @@ struct Options {
     build_dir: String
     keep_temp_dir: bool
     cpp_compiler_path: String?
-    python_script_location: String? = None
+    python_script_location: String
 
     fn from_args(args: [String]) throws -> Options {
         let files: [String] = []
@@ -261,6 +261,7 @@ struct Options {
             build_dir: "build"
             keep_temp_dir: false
             cpp_compiler_path: None
+            python_script_location: "jakttest/run_one.py"
         )
 
         mut index = 1uz
@@ -765,7 +766,7 @@ fn main(args: [String]) -> c_int {
 
     // Check if jakttest is run from the source root, we use the Python script
     // for that but any file would be ok.
-    guard fs::stat_silencing_enoent(path: "jakttest/run_one.py") is Some(_) else {
+    guard fs::stat_silencing_enoent(path: parsed_options.python_script_location) is Some(_) else {
         eprintln("'jakttest' must be run from the root of the Jakt source directory")
         return 1
     }
@@ -844,7 +845,7 @@ fn main(args: [String]) -> c_int {
         starting_failed_tests: bad_formatted_tests.size()
         total_test_count: skipped_count + bad_formatted_tests.size() + tests.size()
         build_dir: parsed_options.build_dir
-        python_script_location: parsed_options.python_script_location ?? "jakttest/run_one.py"
+        python_script_location: parsed_options.python_script_location
         cpp_compiler_path: parsed_options.cpp_compiler_path
     )
 
