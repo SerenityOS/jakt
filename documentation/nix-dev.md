@@ -8,10 +8,10 @@ In order to use this shell, make use of [direnv](https://wiki.nixos.org/wiki/Dir
 nix develop
 ```
 
-The development shell provides build tools without building anything, so following [./cmake-bootstrap](./cmake-bootstrap.md) and running Jakttest from the project root is still the intended way of setting up the development environment. The shell exports `CXX` and `CC`:
+The development shell provides build tools without building anything, so following [./cmake-bootstrap](./cmake-bootstrap.md) and running Jakttest from the project root is still the intended way of setting up the development environment. The shell exports `CXX` and `CC`, and also `SERENITY_SOURCE_DIR` so you don't have to download it multiple times:
 
 ```bash
-cmake -B build -G Ninja
+cmake -B build -G Ninja -DSERENITY_SOURCE_DIR="$SERENITY_SOURCE_DIR"
 cmake --build build
 ./build/bin/jakt -h
 ```
