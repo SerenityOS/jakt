@@ -23,8 +23,13 @@ llvm.stdenv.mkDerivation {
     buildPhase = ''
     runHook preBuild
     mkdir -p build/exports
+    # FIXME: same relative path thing as in flake.nix
+    mkdir work
+    cd work
+    cp -R --no-preserve=mode "$src/." .
+    cp -RL "${jakt}/include/runtime" ./runtime
     importArgs=(--config jakt.cpp_import.processor=none)
-    ${pkgs.lib.optionalString withClangImport ''
+    ${pkgs.lib.optionalString withClangCppImport ''
       resourceDir="$("${clang}" -print-resource-dir)"
       importArgs=(
         --config jakt.cpp_import.processor=clang
@@ -38,7 +43,7 @@ llvm.stdenv.mkDerivation {
     "${jakt}/bin/jakt" main.jakt \
       -B build -E build/exports -o jakt \
       -C "${clang}" \
-      -R "${jakt}/include/runtime" \
+      -R "$PWD/runtime" \
       --runtime-library-path "${jakt}/lib" \
       "''${importArgs[@]}"
 

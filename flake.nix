@@ -67,6 +67,7 @@
         # nixfmt-tree is the same as nixfmt-rfc-style (Nix RFC 166) and walks the directory tree.
         formatter = pkgs.nixfmt-tree;
         checks.stage1 = test-jakt "test-stage1" jakt;
+        checks.stage2 = test-jakt "test-stage2" stage2;
       }
     );
 }
