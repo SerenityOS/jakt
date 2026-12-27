@@ -15,7 +15,16 @@ let
   llvm = pkgs.llvmPackages_21;
   jakt-unwrapped = llvm.stdenv.mkDerivation {
     name = "jakt-unwrapped";
-    src = ./.;
+    src = pkgs.lib.fileset.toSource {
+      root = ./.;
+      fileset = pkgs.lib.fileset.unions [
+        ./CMakeLists.txt
+        ./cmake
+        ./bootstrap/stage0
+        ./selfhost
+        ./runtime
+      ];
+    };
 
     nativeBuildInputs = [
       cmake
