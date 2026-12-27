@@ -45,7 +45,23 @@ nix build
 ./result/bin/jakt --help
 ```
 
+## Running the complete test suite
 
+The flake contains derivations to run the whole test suite for both Stage 1 and Stage 2 compilers. You can run them both (at the same time) with:
+
+```bash
+nix flake check -L --keep-going
+```
+
+where `-L` is to show the test logs. You may keep `--keep-going`  active so that both test suites are ran to completion. Right now it doesn't make a big difference because the derivations run all tests regardless of failures, and so they will have the same-ish turnaround time. 
+
+Since Stage 2 depends on Stage 1, a rebuild of Stage 1 will also trigger a rebuild of Stage 2, which means the tests will run staggered, if at the same. If you're only interested in running one of the stage tests, you can use:
+
+```bash
+nix build .#checks.x86_64-linux.stage1 -L
+```
+
+replacing `x86_64-linux` with another Nix system name (e.g. `aarch64-darwin`) if your machine is different.
 
 ## Maintenance of the Nix Flake
 
