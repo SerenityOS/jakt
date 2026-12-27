@@ -2,8 +2,11 @@
   pkgs,
   jakt,
   serenity,
-  llvm,
 }:
+
+let
+  llvm = jakt.llvm;
+in
 
 pkgs.mkShell.override { stdenv = llvm.stdenv; } {
   packages =

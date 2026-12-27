@@ -21,35 +21,8 @@
       system:
       let
         pkgs = import nixpkgs { inherit system; };
-        llvm = pkgs.llvmPackages_21;
 
-        jakt = pkgs.callPackage (
-          {
-            callPackage,
-            symlinkJoin,
-            makeWrapper,
-          }:
-          let
-            jakt-unwrapped = callPackage ./jakt.nix { inherit llvm serenity; };
-          in
-          symlinkJoin {
-            name = "jakt";
-
-            paths = [ jakt-unwrapped ];
-            nativeBuildInputs = [ makeWrapper ];
-
-            postBuild = ''
-              wrapProgram $out/bin/jakt_stage0 \
-                --prefix PATH : ${llvm.clang}/bin
-
-              wrapProgram $out/bin/jakt_stage1 \
-                --prefix PATH : ${llvm.clang}/bin
-            '';
-
-            passthru.unwrapped = jakt-unwrapped;
-            passthru.serenity = serenity;
-          }
-        ) { };
+        jakt = pkgs.callPackage ./jakt.nix { inherit pkgs serenity; };
       in
       {
         packages.jakt-unwrapped = jakt.unwrapped;
@@ -60,7 +33,6 @@
         devShells.default = import ./dev-shell.nix {
           inherit
             pkgs
-            llvm
             serenity
             jakt
             ;
