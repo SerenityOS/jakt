@@ -1,0 +1,61 @@
+{ pkgs, jakt, withClangCppImport ? false }:
+
+let inherit (jakt) llvm;
+
+    clang = "${llvm.stdenv.cc}/bin/clang++";
+    clangHeaders = "${pkgs.lib.getDev llvm.libclang}/include";
+    clangLib = "${pkgs.lib.getLib llvm.libclang}/lib";
+
+in
+
+# build Jakt given another Jakt compiler. Meant for staged builds, which means it will symlink the runtime instead
+# of installing a new one.
+llvm.stdenv.mkDerivation {
+    name = "jakt";
+    pname = "jakt";
+    version = "0.0.1";
+    src = ./selfhost;
+
+    buildInputs = pkgs.lib.optionals withClangCppImport [ llvm.libclang llvm.llvm.dev ];
+    nativeBuildInputs = [ jakt pkgs.makeWrapper ];
+    dontConfigure = true;
+
+    buildPhase = ''
+    runHook preBuild
+    mkdir -p build/exports
+    importArgs=(--config jakt.cpp_import.processor=none)
+    ${pkgs.lib.optionalString withClangImport ''
+      resourceDir="$("${clang}" -print-resource-dir)"
+      importArgs=(
+        --config jakt.cpp_import.processor=clang
+        --config "jakt.cpp_import.processor.clang.resource_dir=$resourceDir"
+        -I "${clangHeaders}"
+        -I "${llvm.llvm.dev}/include"
+        -L "${clangLib}" -l clang
+      )
+    ''}
+
+    "${jakt}/bin/jakt" main.jakt \
+      -B build -E build/exports -o jakt \
+      -C "${clang}" \
+      -R "${jakt}/include/runtime" \
+      --runtime-library-path "${jakt}/lib" \
+      "''${importArgs[@]}"
+
+    runHook postBuild
+    '';
+
+    installPhase = ''
+    runHook preInstall
+    install -Dm755 build/jakt "$out/bin/jakt"
+    mkdir -p "$out/include"
+    ln -s "${jakt}/include/runtime" "$out/include/runtime"
+    ln -s "${jakt}/lib" "$out/lib"
+    wrapProgram $out/bin/jakt \
+        --prefix PATH : "${pkgs.lib.makeBinPath [ llvm.stdenv.cc ]}"
+    runHook postInstall
+    '';
+
+    passthru = { inherit llvm; };
+
+}

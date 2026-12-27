@@ -147,6 +147,7 @@ fn print_usage() {
     eprintln("\t\t\tWill try to use $TMP_DIR or /tmp in UNIX-based systems, or %TEMP% in Windows")
     eprintln("\t--keep-temp-dir\t\tDo not remove directory after tests run. Useful for debugging failed tests.")
     eprintln("\t-C,--cpp-compiler <PATH>\t\tUse the C++ compiler at PATH to compile objects. Defaults to clang++.")
+    eprintln("\t--py-script-location\t\tPath for the internal `run_one.py` script. Defaults to 'jakttest/run_one.py'")
 }
 
 fn compare_test(bytes: [u8], expected: String) -> bool {
@@ -245,6 +246,7 @@ struct Options {
     build_dir: String
     keep_temp_dir: bool
     cpp_compiler_path: String?
+    python_script_location: String? = None
 
     fn from_args(args: [String]) throws -> Options {
         let files: [String] = []
@@ -325,6 +327,17 @@ struct Options {
                     break
                 }
                 options.temp_dir = args[index]
+                index++
+                continue
+            }
+
+            if args[index] == "--py-script-location" {
+                index++
+                if index == args.size() {
+                    options.errors.push("Used --py-script-location without an argument")
+                    break
+                }
+                options.python_script_location = args[index]
                 index++
                 continue
             }
@@ -631,6 +644,7 @@ struct TestScheduler {
         starting_failed_tests: usize
         total_test_count: usize
         build_dir: String
+        python_script_location: String
         cpp_compiler_path: String? = None
     ) throws -> TestsRunResult {
         // create an empty handler so SIGCHLD is not ignored
@@ -642,7 +656,7 @@ struct TestScheduler {
         let default_compiler_path = "clang++"
         mut command_buffer: [String] = [
             run_once_script
-            "jakttest/run_one.py"
+            python_script_location
             "--jakt-binary-dir"
             format("{}/bin", build_dir)
             "--jakt-lib-dir"
@@ -830,6 +844,7 @@ fn main(args: [String]) -> c_int {
         starting_failed_tests: bad_formatted_tests.size()
         total_test_count: skipped_count + bad_formatted_tests.size() + tests.size()
         build_dir: parsed_options.build_dir
+        python_script_location: parsed_options.python_script_location ?? "jakttest/run_one.py"
         cpp_compiler_path: parsed_options.cpp_compiler_path
     )
 

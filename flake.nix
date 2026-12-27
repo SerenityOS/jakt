@@ -23,10 +23,12 @@
         pkgs = import nixpkgs { inherit system; };
 
         jakt = pkgs.callPackage ./jakt.nix { inherit pkgs serenity; };
+        jakttest = pkgs.callPackage ./jakttest { inherit pkgs jakt; };
       in
       {
         packages.jakt-unwrapped = jakt.unwrapped;
         packages.jakt = jakt;
+        packages.jakttest = jakttest;
         packages.default = jakt;
 
         # using LLVM stdenv we get Clang in $CC, $CXX + clang-format
@@ -39,11 +41,6 @@
         };
         # nixfmt-tree is the same as nixfmt-rfc-style (Nix RFC 166) and walks the directory tree.
         formatter = pkgs.nixfmt-tree;
-
-        # TODO: make `jakttest/default.nix` and pass `jakt` to it as a parameter.
-        # Depends on `jakt`, which means it will be rebuilt, but it should at least work automatically for now.
-        # TODO: move `jakt` definition to `jakt.nix` (jakt-unwrapped)
-
       }
     );
 }
