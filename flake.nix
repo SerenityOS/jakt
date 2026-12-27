@@ -24,31 +24,41 @@
 
         jakt = pkgs.callPackage ./jakt.nix { inherit pkgs serenity; };
         jakttest = pkgs.callPackage ./jakttest { inherit pkgs jakt; };
-        stage2 = pkgs.callPackage ./selfhost-staging.nix { inherit pkgs jakt; };
-        test-jakt = name: jakt: pkgs.runCommand name {
-            src = pkgs.lib.fileset.toSource {
+        stage2 = pkgs.callPackage ./selfhost-staging.nix {
+          inherit pkgs jakt;
+          withClangCppImport = true;
+        };
+        test-jakt =
+          name: jakt:
+          pkgs.runCommand name
+            {
+              src = pkgs.lib.fileset.toSource {
                 root = ./.;
                 fileset = pkgs.lib.fileset.unions [
-                    ./selfhost
-                    ./tests
-                    ./samples
+                  ./selfhost
+                  ./tests
+                  ./samples
                 ];
-            };
-            nativeBuildInputs = [ jakt jakttest ];
-        } ''
-        set -e
-        # FIXME: Jakt doesn't replace `-` with `_` for namespacing so "jakt-unwrapped" from the whole path
-        # gets inserted into C++, which is invalid C++. So we have to set up an environment like this such that
-        # Jakt sees only relative paths.
-        mkdir work
-        cd work
-        cp -R --no-preserve=mode "$src/." .
-        cp -RL "${jakt}/include/runtime" ./runtime
-        test -r runtime/AK/Forward.h
-        # TODO: add a verbose [ PASS ] print to jakt for a non-interactive log.
-        jakttest -b "${jakt}" -C "${jakt.llvm.stdenv.cc}/bin/clang++" --non-interactive
-        touch "$out"
-        '';
+              };
+              nativeBuildInputs = [
+                jakt
+                jakttest
+              ];
+            }
+            ''
+              set -e
+              # FIXME: Jakt doesn't replace `-` with `_` for namespacing so "jakt-unwrapped" from the whole path
+              # gets inserted into C++, which is invalid C++. So we have to set up an environment like this such that
+              # Jakt sees only relative paths.
+              mkdir work
+              cd work
+              cp -R --no-preserve=mode "$src/." .
+              cp -RL "${jakt}/include/runtime" ./runtime
+              test -r runtime/AK/Forward.h
+              # TODO: add a verbose [ PASS ] print to jakt for a non-interactive log.
+              jakttest -b "${jakt}" -C "${jakt.llvm.stdenv.cc}/bin/clang++" --non-interactive
+              touch "$out"
+            '';
       in
       {
         packages.jakt-unwrapped = jakt.unwrapped;

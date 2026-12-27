@@ -1,26 +1,37 @@
-{ pkgs, jakt, withClangCppImport ? false }:
+{
+  pkgs,
+  jakt,
+  withClangCppImport ? false,
+}:
 
-let inherit (jakt) llvm;
+let
+  inherit (jakt) llvm;
 
-    clang = "${llvm.stdenv.cc}/bin/clang++";
-    clangHeaders = "${pkgs.lib.getDev llvm.libclang}/include";
-    clangLib = "${pkgs.lib.getLib llvm.libclang}/lib";
+  clang = "${llvm.stdenv.cc}/bin/clang++";
+  clangHeaders = "${pkgs.lib.getDev llvm.libclang}/include";
+  clangLib = "${pkgs.lib.getLib llvm.libclang}/lib";
 
 in
 
 # build Jakt given another Jakt compiler. Meant for staged builds, which means it will symlink the runtime instead
 # of installing a new one.
 llvm.stdenv.mkDerivation {
-    name = "jakt";
-    pname = "jakt";
-    version = "0.0.1";
-    src = ./selfhost;
+  name = "jakt";
+  pname = "jakt";
+  version = "0.0.1";
+  src = ./selfhost;
 
-    buildInputs = pkgs.lib.optionals withClangCppImport [ llvm.libclang llvm.llvm.dev ];
-    nativeBuildInputs = [ jakt pkgs.makeWrapper ];
-    dontConfigure = true;
+  buildInputs = pkgs.lib.optionals withClangCppImport [
+    llvm.libclang
+    llvm.llvm.dev
+  ];
+  nativeBuildInputs = [
+    jakt
+    pkgs.makeWrapper
+  ];
+  dontConfigure = true;
 
-    buildPhase = ''
+  buildPhase = ''
     runHook preBuild
     mkdir -p build/exports
     # FIXME: same relative path thing as in flake.nix
@@ -40,17 +51,20 @@ llvm.stdenv.mkDerivation {
       )
     ''}
 
+    # FIXME: -I PWD is required so that cpp_import/common.jakt is correctly resolved.
+    # For some reason Jakt attempts work/cpp_import/cpp_import/common.jakt.
     "${jakt}/bin/jakt" main.jakt \
       -B build -E build/exports -o jakt \
       -C "${clang}" \
       -R "$PWD/runtime" \
+      -I "$PWD" \
       --runtime-library-path "${jakt}/lib" \
       "''${importArgs[@]}"
 
     runHook postBuild
-    '';
+  '';
 
-    installPhase = ''
+  installPhase = ''
     runHook preInstall
     install -Dm755 build/jakt "$out/bin/jakt"
     mkdir -p "$out/include"
@@ -59,8 +73,8 @@ llvm.stdenv.mkDerivation {
     wrapProgram $out/bin/jakt \
         --prefix PATH : "${pkgs.lib.makeBinPath [ llvm.stdenv.cc ]}"
     runHook postInstall
-    '';
+  '';
 
-    passthru = { inherit llvm; };
+  passthru = { inherit llvm; };
 
 }
