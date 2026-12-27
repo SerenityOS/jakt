@@ -46,7 +46,7 @@
         cp -RL "${jakt}/include/runtime" ./runtime
         test -r runtime/AK/Forward.h
         # TODO: add a verbose [ PASS ] print to jakt for a non-interactive log.
-        jakttest -b "${jakt}" -C "${jakt.llvm.stdenv.cc}/bin/clang++"
+        jakttest -b "${jakt}" -C "${jakt.llvm.stdenv.cc}/bin/clang++" --non-interactive
         touch "$out"
         '';
       in
