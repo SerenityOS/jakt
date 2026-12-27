@@ -39,29 +39,12 @@
     packages.default = jakt;
 
     # using LLVM stdenv we get Clang in $CC, $CXX + clang-format
-    devShells.default = (pkgs.mkShell.override { stdenv = llvm.stdenv; }) {
-      packages = let
-        inherit (jakt.unwrapped) buildInputs nativeBuildInputs;
-      in buildInputs ++ nativeBuildInputs
-        # add python3 so that Jakttest can run
-         ++ [ pkgs.python3 ];
-
-      # export the serenity source dir we downloaded.
-      SERENITY_SOURCE_DIR = "${serenity}";
-
-      # The `clang` and `clang++` exported by `llvm.stdenv` don't know
-      # where to find libraries so they can't compile things properly for us.
-      # We have to use the wrapped compilers.
-      shellHook = ''
-        export CC=${llvm.stdenv.cc}/bin/clang
-        export CXX=${llvm.stdenv.cc}/bin/clang++
-      '';
-
-      # TODO: make `jakttest/default.nix` and pass `jakt` to it as a parameter.
-      # Depends on `jakt`, which means it will be rebuilt, but it should at least work automatically for now.
-      # TODO: move `jakt` definition to `jakt.nix` (jakt-unwrapped)
+    devShells.default = import ./dev-shell.nix { inherit pkgs llvm serenity jakt; };
 
 
-    };
+    # TODO: make `jakttest/default.nix` and pass `jakt` to it as a parameter.
+    # Depends on `jakt`, which means it will be rebuilt, but it should at least work automatically for now.
+    # TODO: move `jakt` definition to `jakt.nix` (jakt-unwrapped)
+
   });
 }
