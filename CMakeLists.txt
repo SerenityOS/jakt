@@ -63,7 +63,7 @@ endif()
 include(GNUInstallDirs)
 include("cmake/symlink.cmake")
 
-set(FINAL_STAGE "1" CACHE STRING "Compiler stage to stop at, either 1 (default) or 2)")
+set(FINAL_STAGE "1" CACHE STRING "Compiler stage to stop at, either 0 (bootstrap), 1 (default) or 2)")
 set(CPP_AUTO_IMPORT_PROCESSOR "${JAKT_CPP_AUTO_IMPORT_PROCESSOR_DEFAULT}" CACHE STRING "'import extern' processor to use (default=none/clang/libcpp/none)")
 
 set(JAKT_USING_CLANG OFF)
@@ -121,6 +121,9 @@ if (CMAKE_CROSSCOMPILING OR NOT (JAKT_BOOTSTRAP_COMPILER STREQUAL ""))
   add_executable(Jakt::jakt IMPORTED)
   set_target_properties(Jakt::jakt PROPERTIES IMPORTED_LOCATION "${HOST_JAKT}")
   set(BOOSTRAP_COMPILER ${HOST_JAKT})
+  if (FINAL_STAGE EQUAL 0)
+    message(FATAL_ERROR "Only bootstrap compiler wanted but given a bootstrap compiler. Nothing will be built.")
+  endif()
   message(STATUS "Using host jakt at ${HOST_JAKT} to bootstrap")
 else()
   set(JAKT_BUILDING_STAGE0 YES)
@@ -161,6 +164,8 @@ message(STATUS "Building for target ${JAKT_TARGET_TRIPLE}")
 
 # As the bootstrap compiler can't make directories, create the "exports" dir here, if it doesn't exist
 file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/exports")
+
+if(FINAL_STAGE GREATER_EQUAL 1)
 
 set(SELFHOST_SOURCES
   selfhost/build.jakt
@@ -306,13 +311,8 @@ else()
   create_symlink("${CMAKE_CURRENT_SOURCE_DIR}/runtime" "${CMAKE_CURRENT_BINARY_DIR}/include/runtime" DIRECTORY)
 endif()
 
-add_symlink_command(
-  "$<SHELL_PATH:$<TARGET_FILE:jakt_stage${FINAL_STAGE}>>"
-  "$<SHELL_PATH:$<PATH:REPLACE_FILENAME,$<TARGET_FILE:jakt_stage${FINAL_STAGE}>,jakt${CMAKE_EXECUTABLE_SUFFIX}>>"
-  TARGET "jakt_stage${FINAL_STAGE}"
-  POST_BUILD
-  VERBATIM
-)
+endif()
+
 add_executable(Jakt::jakt ALIAS jakt_stage${FINAL_STAGE})
 
 if (NOT CMAKE_SKIP_INSTALL_RULES)
@@ -320,9 +320,16 @@ if (NOT CMAKE_SKIP_INSTALL_RULES)
   jakt_install_runtime(${JAKT_TARGET_TRIPLE})
 endif()
 
+add_symlink_command(
+  "$<SHELL_PATH:$<TARGET_FILE:jakt_stage${FINAL_STAGE}>>"
+  "$<SHELL_PATH:$<PATH:REPLACE_FILENAME,$<TARGET_FILE:jakt_stage${FINAL_STAGE}>,jakt${CMAKE_EXECUTABLE_SUFFIX}>>"
+  TARGET "jakt_stage${FINAL_STAGE}"
+  POST_BUILD
+  VERBATIM
+)
+
 # FIXME: Remove if we decide to use CTest
 option(JAKT_BUILD_TESTING "Whether to build tests or not, default on" ON)
-
 if (JAKT_BUILD_TESTING AND NOT CMAKE_CROSSCOMPILING)
   add_jakt_executable(jakttest
     MAIN_SOURCE
