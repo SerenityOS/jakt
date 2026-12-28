@@ -1,12 +1,11 @@
 {
   pkgs,
-  jakt,
+  llvm,
+  jakt, # used for buildInputs.
+  stage0,
+  jakttest,
   serenity,
 }:
-
-let
-  llvm = jakt.llvm;
-in
 
 pkgs.mkShell.override { stdenv = llvm.stdenv; } {
   packages =
@@ -15,11 +14,11 @@ pkgs.mkShell.override { stdenv = llvm.stdenv; } {
     in
     buildInputs
     ++ nativeBuildInputs
-    # add python3 so that Jakttest can run
-    ++ [ pkgs.python3 ];
+    ++ [ jakttest ];
 
   # export the serenity source dir we downloaded.
   SERENITY_SOURCE_DIR = "${serenity}";
+  BOOTSTRAP_COMPILER = "${stage0}/bin/jakt";
 
   # The `clang` and `clang++` exported by `llvm.stdenv` don't know
   # where to find libraries so they can't compile things properly for us.

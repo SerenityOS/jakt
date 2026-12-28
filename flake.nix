@@ -74,7 +74,8 @@
           inherit
             pkgs
             serenity
-            jakt
+            jakt stage0 llvm
+            jakttest
             ;
         };
         # nixfmt-tree is the same as nixfmt-rfc-style (Nix RFC 166) and walks the directory tree.
