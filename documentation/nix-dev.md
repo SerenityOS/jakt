@@ -11,9 +11,24 @@ nix develop
 The development shell provides build tools without building anything, so following [./cmake-bootstrap](./cmake-bootstrap.md) and running Jakttest from the project root is still the intended way of setting up the development environment. The shell exports `CXX` and `CC`, and also `SERENITY_SOURCE_DIR` so you don't have to download it multiple times:
 
 ```bash
-cmake -B build -G Ninja -DSERENITY_SOURCE_DIR="$SERENITY_SOURCE_DIR"
+cmake -B build -G Ninja \
+    -DSERENITY_SOURCE_DIR="$SERENITY_SOURCE_DIR" \
+    -DJAKT_BOOTSTRAP_COMPILER="$BOOTSTRAP_COMPILER" \
+    -DJAKT_BUILD_TESTING=OFF
 cmake --build build
 ./build/bin/jakt -h
+```
+
+`BOOTSTRAP_COMPILER` is a Stage 0 build that Nix uses to build `jakttest`, and `stage1` when testing, so you can use it too! E.g. running the typecheck without running the whole build:
+
+```bash
+$BOOTSTRAP_COMPILER -c selfhost/main.jakt -R runtime
+```
+
+Here we set `JAKT_BUILD_TESTING=OFF` since `jakttest` is already available via the devshell:
+
+```bash
+jakttest -h
 ```
 
 
@@ -24,7 +39,7 @@ It is discouraged to include the default package of the flake as a build input t
 If C++ compilation is desired, the `CXX` variable should be passed from the Nix shell into the compiler. For example, testing a single golden file would look like this:
 
 ```bash
-./build/bin/jakttest -C $CXX samples/apps/json.jakt
+jakttest -C $CXX samples/apps/json.jakt
 ```
 
 And generating formatted C++ code into a test folder, then running the C++ compiler would look like this:
