@@ -25,7 +25,7 @@
 
         stage0 = pkgs.callPackage ./bootstrap { inherit pkgs llvm serenity; };
         jakt = pkgs.callPackage ./jakt.nix { inherit pkgs llvm serenity; };
-        jakttest = pkgs.callPackage ./jakttest { inherit pkgs llvm serenity; };
+        jakttest = pkgs.callPackage ./jakttest { inherit pkgs llvm serenity stage0; };
         stage2 = pkgs.callPackage ./selfhost-staging.nix {
           inherit pkgs jakt;
           withClangCppImport = true;

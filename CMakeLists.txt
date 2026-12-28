@@ -104,7 +104,8 @@ endfunction()
 
 include(cmake/jakt-executable.cmake)
 
-if (FINAL_STAGE GREATER_EQUAL 1)
+# TODO: currently Jakttest depends on ./runtime.
+if (FINAL_STAGE GREATER_EQUAL 1 OR (JAKT_BUILD_TESTING AND NOT CMAKE_CROSSCOMPILING))
     add_subdirectory(runtime)
 
     if (NOT ${JAKT_TARGET_TRIPLE} STREQUAL ${JAKT_DEFAULT_TARGET_TRIPLE})
@@ -314,22 +315,26 @@ if(FINAL_STAGE GREATER_EQUAL 1)
     endif()
 endif()
 
-add_executable(Jakt::jakt ALIAS jakt_stage${FINAL_STAGE})
 
 # Do not attempt to install the Jakt runtime (./runtime) when building only stage0 or jakttest, BUT
 # keep the install rules so that CMake emits an install target.
-include(cmake/install-rules.cmake)
-if (FINAL_STAGE GREATER_EQUAL 1 AND NOT CMAKE_SKIP_INSTALL_RULES)
-    jakt_install_runtime(${JAKT_TARGET_TRIPLE})
+if (NOT CMAKE_SKIP_INSTALL_RULES)
+    include(cmake/install-rules.cmake)
+    if (FINAL_STAGE GREATER_EQUAL 1)
+        jakt_install_runtime(${JAKT_TARGET_TRIPLE})
+    endif()
 endif()
 
-add_symlink_command(
-  "$<SHELL_PATH:$<TARGET_FILE:jakt_stage${FINAL_STAGE}>>"
-  "$<SHELL_PATH:$<PATH:REPLACE_FILENAME,$<TARGET_FILE:jakt_stage${FINAL_STAGE}>,jakt${CMAKE_EXECUTABLE_SUFFIX}>>"
-  TARGET "jakt_stage${FINAL_STAGE}"
-  POST_BUILD
-  VERBATIM
-)
+if (JAKT_BUILDING_STAGE0 OR FINAL_STAGE GREATER_EQUAL 1)
+    add_executable(Jakt::jakt ALIAS jakt_stage${FINAL_STAGE})
+    add_symlink_command(
+      "$<SHELL_PATH:$<TARGET_FILE:jakt_stage${FINAL_STAGE}>>"
+      "$<SHELL_PATH:$<PATH:REPLACE_FILENAME,$<TARGET_FILE:jakt_stage${FINAL_STAGE}>,jakt${CMAKE_EXECUTABLE_SUFFIX}>>"
+      TARGET "jakt_stage${FINAL_STAGE}"
+      POST_BUILD
+      VERBATIM
+    )
+endif()
 
 # FIXME: Remove if we decide to use CTest
 option(JAKT_BUILD_TESTING "Whether to build tests or not, default on" ON)

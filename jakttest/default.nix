@@ -1,10 +1,14 @@
-{ pkgs, llvm, serenity }:
+{ pkgs, llvm, serenity, stage0 ? null }:
+
+let usingStage0 = stage0 != null; in
 
 llvm.stdenv.mkDerivation {
 
   # NOTE: Jakttest builds with stage0 to avoid having a dependency on `selfhost` code.
   # This way, the Jakttest binary isn't recompiled with every edit to `selfhost`, which
   # makes it usable in the devshell.
+  # Will still be rebuilt (with stage0) when files are added to `SELFHOST_SOURCES` due to a
+  # `CMakeLists.txt` change, but it will not rely on the edited code.
   #
   # Jakttest shares the runtime code with selfhost, the up-to-date `runtime`, for now.
   # TODO: Export stage0's runtime and build Jakttest with it.
@@ -35,7 +39,8 @@ llvm.stdenv.mkDerivation {
     "-DJAKT_BUILD_TESTING=ON"
     # use final stage = 0 so that CMake only pulls bootstrap.
     "-DFINAL_STAGE=0"
-  ];
+    "-DCMAKE_SKIP_INSTALL_RULES=ON" # we do our own custom install anyway.
+  ] ++ pkgs.lib.optional usingStage0 "-DJAKT_BOOTSTRAP_COMPILER=${stage0}/bin/jakt";
 
 
   installPhase = ''
