@@ -1,4 +1,8 @@
-{ pkgs, llvm, serenity }:
+{
+  pkgs,
+  llvm,
+  serenity,
+}:
 
 llvm.stdenv.mkDerivation {
 
@@ -10,16 +14,20 @@ llvm.stdenv.mkDerivation {
   name = "jakt-stage0";
   version = "0.0.1";
   src = pkgs.lib.fileset.toSource {
-      root = ../.;
-      fileset = pkgs.lib.fileset.unions [
-          ./.
-          ../CMakeLists.txt
-          ../cmake
-      ];
+    root = ../.;
+    fileset = pkgs.lib.fileset.unions [
+      ./.
+      ../CMakeLists.txt
+      ../cmake
+    ];
   };
 
-  nativeBuildInputs = [  pkgs.makeWrapper  ];
-  buildInputs = [ pkgs.python3 pkgs.cmake pkgs.ninja ];
+  nativeBuildInputs = [ pkgs.makeWrapper ];
+  buildInputs = [
+    pkgs.python3
+    pkgs.cmake
+    pkgs.ninja
+  ];
 
   cmakeFlags = [
     "-DCMAKE_CXX_COMPILER=${llvm.clang}/bin/clang++"

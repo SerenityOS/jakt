@@ -12,9 +12,7 @@ pkgs.mkShell.override { stdenv = llvm.stdenv; } {
     let
       inherit (jakt.unwrapped) buildInputs nativeBuildInputs;
     in
-    buildInputs
-    ++ nativeBuildInputs
-    ++ [ jakttest ];
+    buildInputs ++ nativeBuildInputs ++ [ jakttest ];
 
   # export the serenity source dir we downloaded.
   SERENITY_SOURCE_DIR = "${serenity}";

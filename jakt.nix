@@ -46,7 +46,8 @@ let
       "-DCMAKE_INSTALL_BINDIR=bin"
       "-DJAKT_BUILD_TESTING=OFF"
       "-DCPP_AUTO_IMPORT_PROCESSOR=clang"
-    ] ++  pkgs.lib.optional usingStage0 "-DJAKT_BOOTSTRAP_COMPILER=${stage0}/bin/jakt";
+    ]
+    ++ pkgs.lib.optional usingStage0 "-DJAKT_BOOTSTRAP_COMPILER=${stage0}/bin/jakt";
   };
 
 in

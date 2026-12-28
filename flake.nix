@@ -24,9 +24,23 @@
         llvm = pkgs.llvmPackages_21;
 
         stage0 = pkgs.callPackage ./bootstrap { inherit pkgs llvm serenity; };
-        stage1 = pkgs.callPackage ./jakt.nix { inherit pkgs llvm serenity stage0; };
+        stage1 = pkgs.callPackage ./jakt.nix {
+          inherit
+            pkgs
+            llvm
+            serenity
+            stage0
+            ;
+        };
         jakt = stage1;
-        jakttest = pkgs.callPackage ./jakttest { inherit pkgs llvm serenity stage0; };
+        jakttest = pkgs.callPackage ./jakttest {
+          inherit
+            pkgs
+            llvm
+            serenity
+            stage0
+            ;
+        };
         stage2 = pkgs.callPackage ./selfhost-staging.nix {
           inherit pkgs jakt;
           withClangCppImport = true;
@@ -65,8 +79,14 @@
       in
       {
         packages = {
-            default = stage1;
-            inherit jakt stage0 stage1 stage2 jakttest;
+          default = stage1;
+          inherit
+            jakt
+            stage0
+            stage1
+            stage2
+            jakttest
+            ;
         };
 
         # using LLVM stdenv we get Clang in $CC, $CXX + clang-format
@@ -74,7 +94,9 @@
           inherit
             pkgs
             serenity
-            jakt stage0 llvm
+            jakt
+            stage0
+            llvm
             jakttest
             ;
         };

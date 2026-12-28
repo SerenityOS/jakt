@@ -1,6 +1,13 @@
-{ pkgs, llvm, serenity, stage0 ? null }:
+{
+  pkgs,
+  llvm,
+  serenity,
+  stage0 ? null,
+}:
 
-let usingStage0 = stage0 != null; in
+let
+  usingStage0 = stage0 != null;
+in
 
 llvm.stdenv.mkDerivation {
 
@@ -19,18 +26,22 @@ llvm.stdenv.mkDerivation {
   # Jakttest builds with stage0, which can only do -S.
   # CMake knows how to handle that through add_jakt_executable.
   src = pkgs.lib.fileset.toSource {
-      root = ../.;
-      fileset = pkgs.lib.fileset.unions [
-          ./.
-          ../bootstrap
-          ../CMakeLists.txt
-          ../cmake
-          ../runtime
-      ];
+    root = ../.;
+    fileset = pkgs.lib.fileset.unions [
+      ./.
+      ../bootstrap
+      ../CMakeLists.txt
+      ../cmake
+      ../runtime
+    ];
   };
 
-  nativeBuildInputs = [  pkgs.makeWrapper  ];
-  buildInputs = [ pkgs.python3 pkgs.cmake pkgs.ninja ];
+  nativeBuildInputs = [ pkgs.makeWrapper ];
+  buildInputs = [
+    pkgs.python3
+    pkgs.cmake
+    pkgs.ninja
+  ];
 
   cmakeFlags = [
     "-DCMAKE_CXX_COMPILER=${llvm.clang}/bin/clang++"
@@ -40,8 +51,8 @@ llvm.stdenv.mkDerivation {
     # use final stage = 0 so that CMake only pulls bootstrap.
     "-DFINAL_STAGE=0"
     "-DCMAKE_SKIP_INSTALL_RULES=ON" # we do our own custom install anyway.
-  ] ++ pkgs.lib.optional usingStage0 "-DJAKT_BOOTSTRAP_COMPILER=${stage0}/bin/jakt";
-
+  ]
+  ++ pkgs.lib.optional usingStage0 "-DJAKT_BOOTSTRAP_COMPILER=${stage0}/bin/jakt";
 
   installPhase = ''
     runHook preInstall
