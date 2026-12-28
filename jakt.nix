@@ -1,5 +1,6 @@
 {
   pkgs,
+  llvm,
   serenity,
   cmake,
   ninja,
@@ -12,7 +13,6 @@
 }:
 
 let
-  llvm = pkgs.llvmPackages_21;
   jakt-unwrapped = llvm.stdenv.mkDerivation {
     name = "jakt-unwrapped";
     src = pkgs.lib.fileset.toSource {

@@ -21,9 +21,11 @@
       system:
       let
         pkgs = import nixpkgs { inherit system; };
+        llvm = pkgs.llvmPackages_21;
 
-        jakt = pkgs.callPackage ./jakt.nix { inherit pkgs serenity; };
-        jakttest = pkgs.callPackage ./jakttest { inherit pkgs jakt; };
+        stage0 = pkgs.callPackage ./bootstrap { inherit pkgs llvm serenity; };
+        jakt = pkgs.callPackage ./jakt.nix { inherit pkgs llvm serenity; };
+        jakttest = pkgs.callPackage ./jakttest { inherit pkgs llvm serenity; };
         stage2 = pkgs.callPackage ./selfhost-staging.nix {
           inherit pkgs jakt;
           withClangCppImport = true;
@@ -61,10 +63,10 @@
             '';
       in
       {
-        packages.jakt-unwrapped = jakt.unwrapped;
-        packages.jakt = jakt;
-        packages.jakttest = jakttest;
-        packages.default = jakt;
+        packages = {
+            default = jakt;
+            inherit jakt stage0 stage2 jakttest;
+        };
 
         # using LLVM stdenv we get Clang in $CC, $CXX + clang-format
         devShells.default = import ./dev-shell.nix {

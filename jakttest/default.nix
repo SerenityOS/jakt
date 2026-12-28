@@ -1,43 +1,47 @@
-{ pkgs, jakt }:
-
-let
-  inherit (jakt) llvm;
-in
+{ pkgs, llvm, serenity }:
 
 llvm.stdenv.mkDerivation {
 
-  # NOTE: Depends on `jakt`, which means it will be rebuilt when changing `selfhost`,
-  # but it should at least work automatically for now.
+  # NOTE: Jakttest builds with stage0 to avoid having a dependency on `selfhost` code.
+  # This way, the Jakttest binary isn't recompiled with every edit to `selfhost`, which
+  # makes it usable in the devshell.
+  #
+  # Jakttest shares the runtime code with selfhost, the up-to-date `runtime`, for now.
+  # TODO: Export stage0's runtime and build Jakttest with it.
 
   pname = "jakttest";
   name = "jakttest";
   version = "0.0.1";
-  src = ./.;
+  # Jakttest builds with stage0, which can only do -S.
+  # CMake knows how to handle that through add_jakt_executable.
+  src = pkgs.lib.fileset.toSource {
+      root = ../.;
+      fileset = pkgs.lib.fileset.unions [
+          ./.
+          ../bootstrap
+          ../CMakeLists.txt
+          ../cmake
+          ../runtime
+      ];
+  };
 
-  nativeBuildInputs = [
-    jakt
-    pkgs.makeWrapper
+  nativeBuildInputs = [  pkgs.makeWrapper  ];
+  buildInputs = [ pkgs.python3 pkgs.cmake pkgs.ninja ];
+
+  cmakeFlags = [
+    "-DCMAKE_CXX_COMPILER=${llvm.clang}/bin/clang++"
+    "-DSERENITY_SOURCE_DIR=${serenity}"
+    "-DCMAKE_INSTALL_BINDIR=bin"
+    "-DJAKT_BUILD_TESTING=ON"
+    # use final stage = 0 so that CMake only pulls bootstrap.
+    "-DFINAL_STAGE=0"
   ];
-  buildInputs = [ pkgs.python3 ];
-  dontConfigure = true;
 
-  buildPhase = ''
-    runHook preBuild
-    mkdir -p build/exports
-    cpp_files_flags=$(find -type f -name '*.cpp' -exec realpath {} \; | sed 'i-X' | xargs echo)
-
-    jakt -C "${llvm.stdenv.cc}/bin/clang++" -B build -E build/exports \
-        -I "$PWD" \
-        $cpp_files_flags \
-        jakttest.jakt
-
-    runHook postBuild
-  '';
 
   installPhase = ''
     runHook preInstall
-    install -Dm755 build/jakttest "$out/bin/jakttest"
-    install -Dm644 run_one.py "$out/libexec/jakttest/run_one.py"
+    install -Dm755 bin/jakttest "$out/bin/jakttest"
+    install -Dm644 $src/jakttest/run_one.py "$out/libexec/jakttest/run_one.py"
     # wrap jakttest so that it finds the wrapped clang++ and python3
     wrapProgram "$out/bin/jakttest" \
         --prefix PATH : "${
@@ -50,5 +54,7 @@ llvm.stdenv.mkDerivation {
 
     runHook postInstall
   '';
+
+  passthru = { inherit llvm; };
 
 }
