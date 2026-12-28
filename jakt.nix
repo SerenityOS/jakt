@@ -6,6 +6,7 @@
   ninja,
   pkg-config,
   python3,
+  stage0 ? null,
 
   callPackage,
   symlinkJoin,
@@ -13,6 +14,7 @@
 }:
 
 let
+  usingStage0 = stage0 != null;
   jakt-unwrapped = llvm.stdenv.mkDerivation {
     name = "jakt-unwrapped";
     src = pkgs.lib.fileset.toSource {
@@ -44,7 +46,7 @@ let
       "-DCMAKE_INSTALL_BINDIR=bin"
       "-DJAKT_BUILD_TESTING=OFF"
       "-DCPP_AUTO_IMPORT_PROCESSOR=clang"
-    ];
+    ] ++  pkgs.lib.optional usingStage0 "-DJAKT_BOOTSTRAP_COMPILER=${stage0}/bin/jakt";
   };
 
 in
@@ -56,9 +58,6 @@ symlinkJoin {
   nativeBuildInputs = [ makeWrapper ];
 
   postBuild = ''
-    wrapProgram $out/bin/jakt_stage0 \
-      --prefix PATH : ${llvm.clang}/bin
-
     wrapProgram $out/bin/jakt_stage1 \
       --prefix PATH : ${llvm.clang}/bin
   '';

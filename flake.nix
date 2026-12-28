@@ -24,7 +24,8 @@
         llvm = pkgs.llvmPackages_21;
 
         stage0 = pkgs.callPackage ./bootstrap { inherit pkgs llvm serenity; };
-        jakt = pkgs.callPackage ./jakt.nix { inherit pkgs llvm serenity; };
+        stage1 = pkgs.callPackage ./jakt.nix { inherit pkgs llvm serenity stage0; };
+        jakt = stage1;
         jakttest = pkgs.callPackage ./jakttest { inherit pkgs llvm serenity stage0; };
         stage2 = pkgs.callPackage ./selfhost-staging.nix {
           inherit pkgs jakt;
@@ -64,8 +65,8 @@
       in
       {
         packages = {
-            default = jakt;
-            inherit jakt stage0 stage2 jakttest;
+            default = stage1;
+            inherit jakt stage0 stage1 stage2 jakttest;
         };
 
         # using LLVM stdenv we get Clang in $CC, $CXX + clang-format
@@ -78,7 +79,7 @@
         };
         # nixfmt-tree is the same as nixfmt-rfc-style (Nix RFC 166) and walks the directory tree.
         formatter = pkgs.nixfmt-tree;
-        checks.stage1 = test-jakt "test-stage1" jakt;
+        checks.stage1 = test-jakt "test-stage1" stage1;
         checks.stage2 = test-jakt "test-stage2" stage2;
       }
     );
