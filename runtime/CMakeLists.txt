@@ -24,17 +24,22 @@ if (NOT serenity_POPULATED)
     FetchContent_Populate(Serenity)
 endif()
 
-file(REMOVE_RECURSE ${CMAKE_CURRENT_SOURCE_DIR}/AK)
-file(MAKE_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/AK)
-file(GLOB serenity_AK_FILES "${serenity_SOURCE_DIR}/AK/*")
-foreach(file IN LISTS serenity_AK_FILES)
-    get_filename_component(name ${file} NAME)
-    create_symlink(${file} ${CMAKE_CURRENT_SOURCE_DIR}/AK/${name})
-endforeach()
 
-configure_file("AK/Debug.h.in" "${CMAKE_CURRENT_SOURCE_DIR}/AK/Debug.h")
 
-set(JAKT_AK_SOURCE_DIR ${CMAKE_CURRENT_SOURCE_DIR} CACHE INTERNAL "jakt_ak_source_dir")
+set(JAKT_AK_SOURCE_DIR ${serenity_SOURCE_DIR}/AK CACHE INTERNAL "jakt_ak_source_dir")
+configure_file("${JAKT_AK_SOURCE_DIR}/Debug.h.in" "${CMAKE_CURRENT_BINARY_DIR}/generated/AK/Debug.h")
+
+# Stage 0 can configure the live runtime for Jakttest without installing it.
+# Drop the stage check once Jakttest uses the snapshot runtime at Stage 0.
+if (FINAL_STAGE GREATER_EQUAL 1 AND NOT CMAKE_SKIP_INSTALL_RULES)
+  install(DIRECTORY "${JAKT_AK_SOURCE_DIR}/"
+    DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}/runtime/AK"
+    COMPONENT Jakt_Development
+    FILES_MATCHING PATTERN "*.h" PATTERN "*.cpp" PATTERN "Debug.h" EXCLUDE)
+  install(FILES "${CMAKE_CURRENT_BINARY_DIR}/generated/AK/Debug.h"
+    DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}/runtime/AK"
+    COMPONENT Jakt_Development)
+endif()
 
 # Needed by AK's CMakeLists.
 function(serenity_install_headers name)
@@ -42,7 +47,8 @@ endfunction()
 function(serenity_install_sources name)
 endfunction()
 
-add_subdirectory(${JAKT_AK_SOURCE_DIR}/AK)
+# CMake makes us set a binary directory for the out of tree build of serenity files.
+add_subdirectory(${JAKT_AK_SOURCE_DIR} "${CMAKE_CURRENT_BINARY_DIR}/serenity-ak")
 
 list(FILTER AK_SOURCES EXCLUDE REGEX ".*Time.cpp") # None of these build on windows, but they're not necessary for the runtime anyway.
 set(IMPORTED_AK_SOURCES ${AK_SOURCES})
@@ -109,6 +115,13 @@ function(make_jakt_runtime_available JAKT_RUNTIME_TARGET)
   )
 
   apply_output_rules(${main_name} TARGET_DIR ${JAKT_RUNTIME_TARGET})
+
+  foreach(target IN ITEMS ${library_name} ${main_name})
+    target_include_directories(${target} BEFORE PUBLIC
+      "$<BUILD_INTERFACE:${CMAKE_CURRENT_BINARY_DIR}/generated>"
+      "$<BUILD_INTERFACE:${serenity_SOURCE_DIR}>"
+    )
+  endforeach()
 
   set_target_properties(${runtime_name} ${main_name} PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
