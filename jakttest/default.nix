@@ -16,9 +16,7 @@ llvm.stdenv.mkDerivation {
   # makes it usable in the devshell.
   # Will still be rebuilt (with stage0) when files are added to `SELFHOST_SOURCES` due to a
   # `CMakeLists.txt` change, but it will not rely on the edited code.
-  #
-  # Jakttest shares the runtime code with selfhost, the up-to-date `runtime`, for now.
-  # TODO: Export stage0's runtime and build Jakttest with it.
+  # Jakttest builds against the snapshot runtime, not the live runtime.
 
   pname = "jakttest";
   name = "jakttest";
@@ -32,7 +30,6 @@ llvm.stdenv.mkDerivation {
       ../bootstrap
       ../CMakeLists.txt
       ../cmake
-      ../runtime
     ];
   };
 

@@ -64,6 +64,8 @@ include(GNUInstallDirs)
 include("cmake/symlink.cmake")
 
 set(FINAL_STAGE "1" CACHE STRING "Compiler stage to stop at, either 0 (bootstrap), 1 (default) or 2)")
+# FIXME: Remove if we decide to use CTest
+option(JAKT_BUILD_TESTING "Whether to build tests or not, default on" ON)
 set(CPP_AUTO_IMPORT_PROCESSOR "${JAKT_CPP_AUTO_IMPORT_PROCESSOR_DEFAULT}" CACHE STRING "'import extern' processor to use (default=none/clang/libcpp/none)")
 
 set(JAKT_USING_CLANG OFF)
@@ -104,13 +106,17 @@ endfunction()
 
 include(cmake/jakt-executable.cmake)
 
-# TODO: currently Jakttest depends on ./runtime.
-if (FINAL_STAGE GREATER_EQUAL 1 OR (JAKT_BUILD_TESTING AND NOT CMAKE_CROSSCOMPILING))
+if (FINAL_STAGE GREATER_EQUAL 1)
+    set(JAKT_RUNTIME_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/runtime")
     add_subdirectory(runtime)
 
     if (NOT ${JAKT_TARGET_TRIPLE} STREQUAL ${JAKT_DEFAULT_TARGET_TRIPLE})
       jakt_make_runtime_available(TARGET ${JAKT_TARGET_TRIPLE})
     endif()
+elseif (FINAL_STAGE EQUAL 0 AND JAKT_BUILD_TESTING AND NOT CMAKE_CROSSCOMPILING)
+    # Using bootstrap's runtime here avoids depending on `./runtime` when building with Stage0.
+    set(JAKT_RUNTIME_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/bootstrap/stage0/runtime")
+    add_subdirectory(bootstrap)
 endif()
 
 set(JAKT_BOOTSTRAP_COMPILER "" CACHE FILEPATH "Path to an existing bootstrap jakt compiler")
@@ -336,8 +342,6 @@ if (JAKT_BUILDING_STAGE0 OR FINAL_STAGE GREATER_EQUAL 1)
     )
 endif()
 
-# FIXME: Remove if we decide to use CTest
-option(JAKT_BUILD_TESTING "Whether to build tests or not, default on" ON)
 if (JAKT_BUILD_TESTING AND NOT CMAKE_CROSSCOMPILING)
   add_jakt_executable(jakttest
     MAIN_SOURCE
@@ -348,7 +352,7 @@ if (JAKT_BUILD_TESTING AND NOT CMAKE_CROSSCOMPILING)
       jakttest/utility.jakt
     INCLUDES
       "${CMAKE_CURRENT_SOURCE_DIR}/jakttest"
-    RUNTIME_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/runtime"
+    RUNTIME_DIRECTORY "${JAKT_RUNTIME_DIRECTORY}"
   )
   add_jakt_compiler_flags(jakttest)
   target_sources(jakttest PRIVATE
