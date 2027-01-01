@@ -63,7 +63,9 @@ endif()
 include(GNUInstallDirs)
 include("cmake/symlink.cmake")
 
-set(FINAL_STAGE "1" CACHE STRING "Compiler stage to stop at, either 1 (default) or 2)")
+set(FINAL_STAGE "1" CACHE STRING "Compiler stage to stop at, either 0 (bootstrap), 1 (default) or 2)")
+# FIXME: Remove if we decide to use CTest
+option(JAKT_BUILD_TESTING "Whether to build tests or not, default on" ON)
 set(CPP_AUTO_IMPORT_PROCESSOR "${JAKT_CPP_AUTO_IMPORT_PROCESSOR_DEFAULT}" CACHE STRING "'import extern' processor to use (default=none/clang/libcpp/none)")
 
 set(JAKT_USING_CLANG OFF)
@@ -104,10 +106,17 @@ endfunction()
 
 include(cmake/jakt-executable.cmake)
 
-add_subdirectory(runtime)
+if (FINAL_STAGE GREATER_EQUAL 1)
+    set(JAKT_RUNTIME_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/runtime")
+    add_subdirectory(runtime)
 
-if (NOT ${JAKT_TARGET_TRIPLE} STREQUAL ${JAKT_DEFAULT_TARGET_TRIPLE})
-  jakt_make_runtime_available(TARGET ${JAKT_TARGET_TRIPLE})
+    if (NOT ${JAKT_TARGET_TRIPLE} STREQUAL ${JAKT_DEFAULT_TARGET_TRIPLE})
+      jakt_make_runtime_available(TARGET ${JAKT_TARGET_TRIPLE})
+    endif()
+elseif (FINAL_STAGE EQUAL 0 AND JAKT_BUILD_TESTING AND NOT CMAKE_CROSSCOMPILING)
+    # Using bootstrap's runtime here avoids depending on `./runtime` when building with Stage0.
+    set(JAKT_RUNTIME_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/bootstrap/stage0/runtime")
+    add_subdirectory(bootstrap)
 endif()
 
 set(JAKT_BOOTSTRAP_COMPILER "" CACHE FILEPATH "Path to an existing bootstrap jakt compiler")
@@ -121,6 +130,9 @@ if (CMAKE_CROSSCOMPILING OR NOT (JAKT_BOOTSTRAP_COMPILER STREQUAL ""))
   add_executable(Jakt::jakt IMPORTED)
   set_target_properties(Jakt::jakt PROPERTIES IMPORTED_LOCATION "${HOST_JAKT}")
   set(BOOSTRAP_COMPILER ${HOST_JAKT})
+  if ((FINAL_STAGE EQUAL 0) AND NOT JAKT_BUILD_TESTING)
+    message(FATAL_ERROR "Only bootstrap compiler wanted but given a bootstrap compiler. Nothing will be built.")
+  endif()
   message(STATUS "Using host jakt at ${HOST_JAKT} to bootstrap")
 else()
   set(JAKT_BUILDING_STAGE0 YES)
@@ -162,166 +174,173 @@ message(STATUS "Building for target ${JAKT_TARGET_TRIPLE}")
 # As the bootstrap compiler can't make directories, create the "exports" dir here, if it doesn't exist
 file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/exports")
 
-set(SELFHOST_SOURCES
-  selfhost/build.jakt
-  selfhost/codegen.jakt
-  selfhost/compiler.jakt
-  selfhost/error.jakt
-  selfhost/formatter.jakt
-  selfhost/git.jakt
-  selfhost/ide.jakt
-  selfhost/ids.jakt
-  selfhost/interpreter.jakt
-  selfhost/lexer.jakt
-  selfhost/parser.jakt
-  selfhost/project.jakt
-  selfhost/repl.jakt
-  selfhost/repl_backend/common.jakt
-  selfhost/repl_backend/default.jakt
-  selfhost/typechecker.jakt
-  selfhost/types.jakt
-  selfhost/utility.jakt
-  selfhost/platform.jakt
-  selfhost/cpp_import/common.jakt
-  ${JAKT_CPP_AUTO_IMPORT_EXTRA_SOURCES}
-)
+if(FINAL_STAGE GREATER_EQUAL 1)
 
-# FIXME: STDLIB target needed
-set(SELFHOST_STDLIB_SOURCES
-  jakt__libc__io.cpp
-  jakt__arguments.cpp
-  jakt__file_iterator.cpp
-  jakt__platform.cpp
-  jakt__platform__utility.cpp
-  jakt__path.cpp
-)
-
-if(CMAKE_HOST_WIN32)
-  list(APPEND SELFHOST_STDLIB_SOURCES
-    jakt__platform__windows_fs.cpp
-    jakt__platform__windows_errno.cpp
-    jakt__platform__windows_process.cpp
-  )
-  list(APPEND SELFHOST_STDLIB_SOURCES platform__windows_compiler.cpp)
-elseif(CMAKE_SYSTEM_NAME STREQUAL "Darwin")
-  list(APPEND SELFHOST_STDLIB_SOURCES
-    jakt__platform__posix_fs.cpp
-    jakt__platform__darwin_errno.cpp
-    jakt__platform__posix_process.cpp
-  )
-  list(APPEND SELFHOST_STDLIB_SOURCES platform__posix_compiler.cpp)
-elseif(CMAKE_HOST_UNIX)
-  list(APPEND SELFHOST_STDLIB_SOURCES
-    jakt__platform__posix_fs.cpp
-    jakt__platform__posix_errno.cpp
-    jakt__platform__posix_process.cpp
-  )
-  list(APPEND SELFHOST_STDLIB_SOURCES platform__posix_compiler.cpp)
-else()
-  list(APPEND SELFHOST_STDLIB_SOURCES
-    jakt__platform__unknown_fs.cpp
-    jakt__platform__unknown_process.cpp
-  )
-  list(APPEND SELFHOST_STDLIB_SOURCES platform__unknown_compiler.cpp)
-endif()
-
-set(SELFHOST_CONFIGS
-  "jakt.cpp_import.processor=${JAKT_CPP_AUTO_IMPORT_PROCESSOR}"
-)
-
-if(NOT JAKT_CLANG_RESOURCE_DIR STREQUAL "")
-  list(APPEND SELFHOST_CONFIGS "jakt.cpp_import.processor.clang.resource_dir=${JAKT_CLANG_RESOURCE_DIR}")
-endif()
-
-
-add_jakt_executable(jakt_stage1
-  COMPILER "${BOOSTRAP_COMPILER}"
-  MAIN_SOURCE selfhost/main.jakt
-  MODULE_SOURCES ${SELFHOST_SOURCES}
-  STDLIB_SOURCES ${SELFHOST_STDLIB_SOURCES}
-  RUNTIME_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/runtime"
-  CONFIGS ${SELFHOST_CONFIGS}
-)
-
-if (JAKT_USING_CLANG)
-  target_link_libraries(jakt_stage1 PRIVATE libclang)
-  target_include_directories(jakt_stage1
-    PRIVATE
-      ${CLANG_INCLUDE_DIRS}
-      ${LLVM_INCLUDE_DIRS} # CLANG_INCLUDE_DIRS is more often than not incorrect on distros that ship clang as clangN, but LLVM_INCLUDE_DIRS seems to be correct everywhere.
-  )
-endif()
-
-target_include_directories(jakt_stage1
-  INTERFACE
-    $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/runtime>
-  PUBLIC
-    $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}/runtime>
-)
-add_executable(Jakt::jakt_stage1 ALIAS jakt_stage1)
-apply_output_rules(jakt_stage1)
-if (MSVC)
-    target_link_options(jakt_stage1 PRIVATE LINKER:/STACK:0x800000)
-endif()
-
-if (FINAL_STAGE GREATER_EQUAL 2)
-  add_jakt_executable(jakt_stage2
-    COMPILER jakt_stage1
-    MAIN_SOURCE selfhost/main.jakt
-    MODULE_SOURCES ${SELFHOST_SOURCES}
-    STDLIB_SOURCES ${SELFHOST_STDLIB_SOURCES}
-    RUNTIME_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/runtime"
-    CONFIGS ${SELFHOST_CONFIGS}
-  )
-  target_include_directories(jakt_stage2
-    INTERFACE
-      $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/runtime>
-    PUBLIC
-      $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}/runtime>
-  )
-  if (JAKT_USING_CLANG)
-    target_link_libraries(jakt_stage2 PRIVATE libclang)
-    target_include_directories(jakt_stage2
-      PRIVATE
-        ${CLANG_INCLUDE_DIRS}
-        ${LLVM_INCLUDE_DIRS} # CLANG_INCLUDE_DIRS is more often than not incorrect on distros that ship clang as clangN, but LLVM_INCLUDE_DIRS seems to be correct everywhere.
+    set(SELFHOST_SOURCES
+      selfhost/build.jakt
+      selfhost/codegen.jakt
+      selfhost/compiler.jakt
+      selfhost/error.jakt
+      selfhost/formatter.jakt
+      selfhost/git.jakt
+      selfhost/ide.jakt
+      selfhost/ids.jakt
+      selfhost/interpreter.jakt
+      selfhost/lexer.jakt
+      selfhost/parser.jakt
+      selfhost/project.jakt
+      selfhost/repl.jakt
+      selfhost/repl_backend/common.jakt
+      selfhost/repl_backend/default.jakt
+      selfhost/typechecker.jakt
+      selfhost/types.jakt
+      selfhost/utility.jakt
+      selfhost/platform.jakt
+      selfhost/cpp_import/common.jakt
+      ${JAKT_CPP_AUTO_IMPORT_EXTRA_SOURCES}
     )
-  endif()
-  add_executable(Jakt::jakt_stage2 ALIAS jakt_stage2)
-  apply_output_rules(jakt_stage2)
-  if (MSVC)
-    target_link_options(jakt_stage2 PRIVATE LINKER:/STACK:0x800000)
-  endif()
+
+    # FIXME: STDLIB target needed
+    set(SELFHOST_STDLIB_SOURCES
+      jakt__libc__io.cpp
+      jakt__arguments.cpp
+      jakt__file_iterator.cpp
+      jakt__platform.cpp
+      jakt__platform__utility.cpp
+      jakt__path.cpp
+    )
+
+    if(CMAKE_HOST_WIN32)
+      list(APPEND SELFHOST_STDLIB_SOURCES
+        jakt__platform__windows_fs.cpp
+        jakt__platform__windows_errno.cpp
+        jakt__platform__windows_process.cpp
+      )
+      list(APPEND SELFHOST_STDLIB_SOURCES platform__windows_compiler.cpp)
+    elseif(CMAKE_SYSTEM_NAME STREQUAL "Darwin")
+      list(APPEND SELFHOST_STDLIB_SOURCES
+        jakt__platform__posix_fs.cpp
+        jakt__platform__darwin_errno.cpp
+        jakt__platform__posix_process.cpp
+      )
+      list(APPEND SELFHOST_STDLIB_SOURCES platform__posix_compiler.cpp)
+    elseif(CMAKE_HOST_UNIX)
+      list(APPEND SELFHOST_STDLIB_SOURCES
+        jakt__platform__posix_fs.cpp
+        jakt__platform__posix_errno.cpp
+        jakt__platform__posix_process.cpp
+      )
+      list(APPEND SELFHOST_STDLIB_SOURCES platform__posix_compiler.cpp)
+    else()
+      list(APPEND SELFHOST_STDLIB_SOURCES
+        jakt__platform__unknown_fs.cpp
+        jakt__platform__unknown_process.cpp
+      )
+      list(APPEND SELFHOST_STDLIB_SOURCES platform__unknown_compiler.cpp)
+    endif()
+
+    set(SELFHOST_CONFIGS
+      "jakt.cpp_import.processor=${JAKT_CPP_AUTO_IMPORT_PROCESSOR}"
+    )
+
+    if(NOT JAKT_CLANG_RESOURCE_DIR STREQUAL "")
+      list(APPEND SELFHOST_CONFIGS "jakt.cpp_import.processor.clang.resource_dir=${JAKT_CLANG_RESOURCE_DIR}")
+    endif()
+
+
+    add_jakt_executable(jakt_stage1
+      COMPILER "${BOOSTRAP_COMPILER}"
+      MAIN_SOURCE selfhost/main.jakt
+      MODULE_SOURCES ${SELFHOST_SOURCES}
+      STDLIB_SOURCES ${SELFHOST_STDLIB_SOURCES}
+      RUNTIME_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/runtime"
+      CONFIGS ${SELFHOST_CONFIGS}
+    )
+
+    if (JAKT_USING_CLANG)
+      target_link_libraries(jakt_stage1 PRIVATE libclang)
+      target_include_directories(jakt_stage1
+        PRIVATE
+          ${CLANG_INCLUDE_DIRS}
+          ${LLVM_INCLUDE_DIRS} # CLANG_INCLUDE_DIRS is more often than not incorrect on distros that ship clang as clangN, but LLVM_INCLUDE_DIRS seems to be correct everywhere.
+      )
+    endif()
+
+    target_include_directories(jakt_stage1
+      INTERFACE
+        $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/runtime>
+      PUBLIC
+        $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}/runtime>
+    )
+    add_executable(Jakt::jakt_stage1 ALIAS jakt_stage1)
+    apply_output_rules(jakt_stage1)
+    if (MSVC)
+        target_link_options(jakt_stage1 PRIVATE LINKER:/STACK:0x800000)
+    endif()
+
+    if (FINAL_STAGE GREATER_EQUAL 2)
+      add_jakt_executable(jakt_stage2
+        COMPILER jakt_stage1
+        MAIN_SOURCE selfhost/main.jakt
+        MODULE_SOURCES ${SELFHOST_SOURCES}
+        STDLIB_SOURCES ${SELFHOST_STDLIB_SOURCES}
+        RUNTIME_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/runtime"
+        CONFIGS ${SELFHOST_CONFIGS}
+      )
+      target_include_directories(jakt_stage2
+        INTERFACE
+          $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/runtime>
+        PUBLIC
+          $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}/runtime>
+      )
+      if (JAKT_USING_CLANG)
+        target_link_libraries(jakt_stage2 PRIVATE libclang)
+        target_include_directories(jakt_stage2
+          PRIVATE
+            ${CLANG_INCLUDE_DIRS}
+            ${LLVM_INCLUDE_DIRS} # CLANG_INCLUDE_DIRS is more often than not incorrect on distros that ship clang as clangN, but LLVM_INCLUDE_DIRS seems to be correct everywhere.
+        )
+      endif()
+      add_executable(Jakt::jakt_stage2 ALIAS jakt_stage2)
+      apply_output_rules(jakt_stage2)
+      if (MSVC)
+        target_link_options(jakt_stage2 PRIVATE LINKER:/STACK:0x800000)
+      endif()
+    endif()
+
+    # Link runtime into build directory(ies) for relative pathing usage
+    #    Note: "If a sequential execution of multiple commands is required, use multiple execute_process() calls with a single COMMAND argument."
+    if (CMAKE_CONFIGURATION_TYPES)
+      foreach (build_type IN LISTS CMAKE_CONFIGURATION_TYPES)
+        execute_process(COMMAND "${CMAKE_COMMAND}" -E make_directory "${CMAKE_CURRENT_BINARY_DIR}/${build_type}/include")
+        create_symlink("${CMAKE_CURRENT_SOURCE_DIR}/runtime" "${CMAKE_CURRENT_BINARY_DIR}/${build_type}/include/runtime" DIRECTORY)
+      endforeach()
+    else()
+      execute_process(COMMAND "${CMAKE_COMMAND}" -E make_directory "${CMAKE_CURRENT_BINARY_DIR}/include")
+      create_symlink("${CMAKE_CURRENT_SOURCE_DIR}/runtime" "${CMAKE_CURRENT_BINARY_DIR}/include/runtime" DIRECTORY)
+    endif()
 endif()
 
-# Link runtime into build directory(ies) for relative pathing usage
-#    Note: "If a sequential execution of multiple commands is required, use multiple execute_process() calls with a single COMMAND argument."
-if (CMAKE_CONFIGURATION_TYPES)
-  foreach (build_type IN LISTS CMAKE_CONFIGURATION_TYPES)
-    execute_process(COMMAND "${CMAKE_COMMAND}" -E make_directory "${CMAKE_CURRENT_BINARY_DIR}/${build_type}/include")
-    create_symlink("${CMAKE_CURRENT_SOURCE_DIR}/runtime" "${CMAKE_CURRENT_BINARY_DIR}/${build_type}/include/runtime" DIRECTORY)
-  endforeach()
-else()
-  execute_process(COMMAND "${CMAKE_COMMAND}" -E make_directory "${CMAKE_CURRENT_BINARY_DIR}/include")
-  create_symlink("${CMAKE_CURRENT_SOURCE_DIR}/runtime" "${CMAKE_CURRENT_BINARY_DIR}/include/runtime" DIRECTORY)
-endif()
 
-add_symlink_command(
-  "$<SHELL_PATH:$<TARGET_FILE:jakt_stage${FINAL_STAGE}>>"
-  "$<SHELL_PATH:$<PATH:REPLACE_FILENAME,$<TARGET_FILE:jakt_stage${FINAL_STAGE}>,jakt${CMAKE_EXECUTABLE_SUFFIX}>>"
-  TARGET "jakt_stage${FINAL_STAGE}"
-  POST_BUILD
-  VERBATIM
-)
-add_executable(Jakt::jakt ALIAS jakt_stage${FINAL_STAGE})
-
+# Do not attempt to install the Jakt runtime (./runtime) when building only stage0 or jakttest, BUT
+# keep the install rules so that CMake emits an install target.
 if (NOT CMAKE_SKIP_INSTALL_RULES)
-  include(cmake/install-rules.cmake)
-  jakt_install_runtime(${JAKT_TARGET_TRIPLE})
+    include(cmake/install-rules.cmake)
+    if (FINAL_STAGE GREATER_EQUAL 1)
+        jakt_install_runtime(${JAKT_TARGET_TRIPLE})
+    endif()
 endif()
 
-# FIXME: Remove if we decide to use CTest
-option(JAKT_BUILD_TESTING "Whether to build tests or not, default on" ON)
+if (JAKT_BUILDING_STAGE0 OR FINAL_STAGE GREATER_EQUAL 1)
+    add_executable(Jakt::jakt ALIAS jakt_stage${FINAL_STAGE})
+    add_symlink_command(
+      "$<SHELL_PATH:$<TARGET_FILE:jakt_stage${FINAL_STAGE}>>"
+      "$<SHELL_PATH:$<PATH:REPLACE_FILENAME,$<TARGET_FILE:jakt_stage${FINAL_STAGE}>,jakt${CMAKE_EXECUTABLE_SUFFIX}>>"
+      TARGET "jakt_stage${FINAL_STAGE}"
+      POST_BUILD
+      VERBATIM
+    )
+endif()
 
 if (JAKT_BUILD_TESTING AND NOT CMAKE_CROSSCOMPILING)
   add_jakt_executable(jakttest
@@ -333,7 +352,7 @@ if (JAKT_BUILD_TESTING AND NOT CMAKE_CROSSCOMPILING)
       jakttest/utility.jakt
     INCLUDES
       "${CMAKE_CURRENT_SOURCE_DIR}/jakttest"
-    RUNTIME_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/runtime"
+    RUNTIME_DIRECTORY "${JAKT_RUNTIME_DIRECTORY}"
   )
   add_jakt_compiler_flags(jakttest)
   target_sources(jakttest PRIVATE
