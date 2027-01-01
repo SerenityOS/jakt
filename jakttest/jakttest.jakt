@@ -143,6 +143,7 @@ fn print_usage() {
     eprintln("\t--hide-reasons\t\tHide the reasons why tests that fail do so.")
     eprintln("\t-j,--jobs <JOBS>\t\tUse JOBS processes. Defaults to the number of available CPUs.")
     eprintln("\t-b,--build-dir <BUILD_DIR>\t\tUse BUILD_DIR as the prefix for the jakt binary. Defaults to 'build'.")
+    eprintln("\t--runtime-path <DIR>\t\tUse DIR for the Jakt standard library and C++ runtime headers. Defaults to './runtime'.")
     eprintln("\t--temp-dir <DIR>\t\tUse DIR as the temporary directory.")
     eprintln("\t\t\tWill try to use $TMP_DIR or /tmp in UNIX-based systems, or %TEMP% in Windows")
     eprintln("\t--keep-temp-dir\t\tDo not remove directory after tests run. Useful for debugging failed tests.")
@@ -245,6 +246,7 @@ struct Options {
     job_count: usize
     help_wanted: bool
     build_dir: String
+    runtime_path: String
     keep_temp_dir: bool
     cpp_compiler_path: String?
     python_script_location: String
@@ -261,6 +263,7 @@ struct Options {
             job_count: 0
             help_wanted: false
             build_dir: "build"
+            runtime_path: "./runtime"
             keep_temp_dir: false
             cpp_compiler_path: None
             python_script_location: "jakttest/run_one.py"
@@ -281,6 +284,16 @@ struct Options {
                     break
                 }
                 options.build_dir = args[index + 1]
+                index += 2
+                continue
+            }
+
+            if args[index] == "--runtime-path" {
+                if index + 1 == args.size() {
+                    options.errors.push("Expected a runtime directory after --runtime-path")
+                    break
+                }
+                options.runtime_path = args[index + 1]
                 index += 2
                 continue
             }
@@ -654,6 +667,7 @@ struct TestScheduler {
         starting_failed_tests: usize
         total_test_count: usize
         build_dir: String
+        runtime_path: String
         python_script_location: String
         is_interactive: bool
         cpp_compiler_path: String? = None
@@ -684,6 +698,8 @@ struct TestScheduler {
             ":"
             "--hover-test"
             "none" // if hover test, line:column
+            "--runtime-path"
+            runtime_path
             ""
             ""
         ]
@@ -862,6 +878,7 @@ fn main(args: [String]) -> c_int {
         starting_failed_tests: bad_formatted_tests.size()
         total_test_count: skipped_count + bad_formatted_tests.size() + tests.size()
         build_dir: parsed_options.build_dir
+        runtime_path: parsed_options.runtime_path
         python_script_location: parsed_options.python_script_location
         is_interactive: parsed_options.is_interactive
         cpp_compiler_path: parsed_options.cpp_compiler_path

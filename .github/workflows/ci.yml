@@ -64,7 +64,9 @@ jobs:
           cmake --build build
 
       - name: Test Jakt Stage 1
-        run: ./build/bin/jakttest -C ${{ matrix.cxx_compiler }}
+        run: |
+          cmake --install build
+          ./build/bin/jakttest --non-interactive -b jakt-install --runtime-path jakt-install/include/runtime -C ${{ matrix.cxx_compiler }}
 
       - name: Build Jakt Stage 2
         run: |
@@ -73,10 +75,9 @@ jobs:
           cmake --build build
 
       - name: Test Jakt Stage 2
-        run: ./build/bin/jakttest -C ${{ matrix.cxx_compiler }}
-
-      - name: Install jakt
-        run: cmake --install build
+        run: |
+          cmake --install build
+          ./build/bin/jakttest --non-interactive -b jakt-install --runtime-path jakt-install/include/runtime -C ${{ matrix.cxx_compiler }}
 
       - name: Create project and build with jakt
         working-directory: ${{ github.workspace }}
@@ -134,11 +135,10 @@ jobs:
        run: cmake --build build
 
      - name: Test Jakt Stage 1
-       run: .\build\bin\jakttest.exe --cpp-compiler "clang++.exe"
-
-     # FIXME: Share this better with unix job?
-     - name: Install jakt
-       run: cmake --install build
+       run: |
+         cmake --install build
+         if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+         .\build\bin\jakttest.exe --non-interactive -b jakt-install --runtime-path jakt-install/include/runtime --cpp-compiler "clang++.exe"
 
      - name: Create project and build with jakt
        working-directory: ${{ github.workspace }}

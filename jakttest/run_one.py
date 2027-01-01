@@ -128,7 +128,7 @@ def run_regular_test(params: RegularTestParams):
                     "-Wno-unqualified-std-cast-call",
                     "-Wno-user-defined-literals",
                     "-Wno-deprecated-declarations",
-                    "-Iruntime",
+                    f"-I{params.runtime_path_for_stdlib}",
                     f"-I{params.cpp_include}",
                     params.cpp_export_include,
                     "-DJAKT_CONTINUE_ON_PANIC",
@@ -208,6 +208,11 @@ def main():
         default="build/lib",
     )
     parser.add_argument(
+        "--runtime-path",
+        help="The directory containing the Jakt standard library and C++ runtime headers",
+        default="./runtime",
+    )
+    parser.add_argument(
         "--target-triple",
         help="The target triple of the host platform",
     )
@@ -260,7 +265,7 @@ def main():
         for file in files:
             os.remove(Path(root)  / file)
 
-    runtime_path_for_stdlib = Path("./runtime").resolve()
+    runtime_path_for_stdlib = Path(args.runtime_path).resolve()
 
     if args.hover_test:
         line,column = args.hover_test
